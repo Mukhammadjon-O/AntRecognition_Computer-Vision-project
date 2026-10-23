@@ -1,0 +1,8 @@
+path,species,specimen_id,source,license
+images/specimen001_profile.jpg,Lasius niger,source:specimen001,REPLACE_WITH_SOURCE_URL,REPLACE_WITH_LICENSE
+images/specimen001_head.jpg,Lasius niger,source:specimen001,REPLACE_WITH_SOURCE_URL,REPLACE_WITH_LICENSE
+images/specimen002_profile.jpg,Lasius niger,source:specimen002,REPLACE_WITH_SOURCE_URL,REPLACE_WITH_LICENSE
+images/specimen003_profile.jpg,Lasius niger,source:specimen003,REPLACE_WITH_SOURCE_URL,REPLACE_WITH_LICENSE
+images/specimen101_profile.jpg,Formica rufa,source:specimen101,REPLACE_WITH_SOURCE_URL,REPLACE_WITH_LICENSE
+images/specimen102_profile.jpg,Formica rufa,source:specimen102,REPLACE_WITH_SOURCE_URL,REPLACE_WITH_LICENSE
+images/specimen103_profile.jpg,Formica rufa,source:specimen103,REPLACE_WITH_SOURCE_URL,REPLACE_WITH_LICENSE
