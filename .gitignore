@@ -1,0 +1,7 @@
+/target/
+/weights/
+/cache/
+/runs/
+/data/images/
+/data/manifest.csv
+/data/raw.csv
