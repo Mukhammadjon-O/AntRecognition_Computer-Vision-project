@@ -22,6 +22,8 @@ enum Command {
         output: PathBuf,
         #[arg(long, default_value_t = 60)]
         per_species: usize,
+        #[arg(long)]
+        min_per_species: Option<usize>,
     },
     Prepare {
         #[arg(long)]
@@ -102,7 +104,13 @@ fn main() -> Result<()> {
             catalog,
             output,
             per_species,
-        } => inaturalist::download(&catalog, &output, per_species),
+            min_per_species,
+        } => inaturalist::download(
+            &catalog,
+            &output,
+            per_species,
+            min_per_species.unwrap_or(per_species),
+        ),
         Command::Prepare {
             input,
             output,

@@ -38,7 +38,7 @@ jobs:
       - name: Train and evaluate on iNaturalist
         run: |
           ant=target/release/ant-cv
-          "$ant" dataset --output data/inaturalist --per-species 60
+          "$ant" dataset --output data/inaturalist --per-species 60 --min-per-species 20
           "$ant" prepare --input data/inaturalist/raw.csv --output data/inaturalist/manifest.csv
           "$ant" cache --manifest data/inaturalist/manifest.csv --weights encoder.safetensors --output cache
           mkdir runs

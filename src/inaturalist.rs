@@ -168,10 +168,19 @@ fn download_photo(url: &str, path: &Path) -> Result<bool> {
     Ok(true)
 }
 
-pub fn download(catalog: &Path, output: &Path, per_species: usize) -> Result<()> {
+pub fn download(
+    catalog: &Path,
+    output: &Path,
+    per_species: usize,
+    min_per_species: usize,
+) -> Result<()> {
     ensure!(
         (3..=100).contains(&per_species),
         "Use between 3 and 100 observations per species"
+    );
+    ensure!(
+        (3..=per_species).contains(&min_per_species),
+        "The minimum must be between 3 and the target per species"
     );
     let catalog = taxonomy::read_catalog(catalog)?;
     ensure!(
@@ -185,6 +194,7 @@ pub fn download(catalog: &Path, output: &Path, per_species: usize) -> Result<()>
     let mut pixel_hashes = HashSet::new();
     let mut observation_ids = HashSet::new();
     let mut last_request: Option<Instant> = None;
+    let mut undersampled = Vec::new();
     for species in catalog.keys() {
         let mut observers = HashSet::new();
         for page_index in 1..=MAX_PAGES {
@@ -258,13 +268,17 @@ pub fn download(catalog: &Path, output: &Path, per_species: usize) -> Result<()>
                 break;
             }
         }
-        ensure!(
-            observers.len() == per_species,
-            "{species}: found {} eligible observations from different contributors, requested {per_species}",
-            observers.len()
-        );
-        eprintln!("{species}: downloaded {} photos", observers.len());
+        let count = observers.len();
+        if count < min_per_species {
+            undersampled.push(format!("{species} ({count})"));
+        }
+        eprintln!("{species}: downloaded {count} of {per_species} target photos");
     }
+    ensure!(
+        undersampled.is_empty(),
+        "Fewer than {min_per_species} eligible photos: {}",
+        undersampled.join(", ")
+    );
     attributions.flush()?;
     let mut manifest = csv::Writer::from_path(output.join("raw.csv.tmp"))?;
     for sample in samples {
