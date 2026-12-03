@@ -42,7 +42,9 @@ jobs:
           mkdir runs
           "$ant" train --cache cache --output runs/baseline --taxonomy data/species.csv
           "$ant" evaluate --cache cache --model runs/baseline --split test > runs/baseline/test_metrics.json
-          "$ant" predict --model runs/baseline --image "$(find data/inaturalist/images -type f -print -quit)" > runs/baseline/example_prediction.json
+          cat runs/baseline/test_metrics.json
+          test_image=$(python -c 'import csv; print(next(row["path"] for row in csv.DictReader(open("data/inaturalist/manifest.csv")) if row["split"] == "test"))')
+          "$ant" predict --model runs/baseline --image "$test_image" > runs/baseline/example_prediction.json
           cp data/inaturalist/raw.csv data/inaturalist/attribution.csv data/species.csv runs/baseline/
       - uses: actions/upload-artifact@v4
         with:
