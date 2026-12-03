@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 const API: &str = "https://api.inaturalist.org/v1/observations";
 const IMAGE_HOST: &str = "https://inaturalist-open-data.s3.amazonaws.com/photos/";
-const PAGE_SIZE: usize = 100;
-const MAX_PAGES: usize = 10;
+const PAGE_SIZE: usize = 30;
+const MAX_PAGES: usize = 34;
 
 #[derive(Deserialize)]
 struct Page {
@@ -83,9 +83,7 @@ fn curl() -> Command {
 
 fn request_page(species: &str, page: usize) -> Result<Page> {
     let output = curl()
-        .arg("--max-filesize")
-        .arg("8388608")
-        .arg("--get")
+        .args(["--max-filesize", "33554432", "--compressed", "--get"])
         .arg(API)
         .args([
             "--data-urlencode",
@@ -146,15 +144,28 @@ fn photo_source(photo: &Photo) -> Option<(String, &'static str, &'static str, &s
     ))
 }
 
-fn download_photo(url: &str, path: &Path) -> Result<()> {
-    let status = curl()
-        .args(["--max-filesize", "4194304", "--output"])
+fn download_photo(url: &str, path: &Path) -> Result<bool> {
+    let output = curl()
+        .args([
+            "--max-filesize",
+            "4194304",
+            "--write-out",
+            "%{http_code}",
+            "--output",
+        ])
         .arg(path)
         .arg(url)
-        .status()
+        .output()
         .context("Could not start curl")?;
-    ensure!(status.success(), "Photo download failed: {url}");
-    Ok(())
+    if matches!(output.stdout.as_slice(), b"403" | b"404" | b"410") {
+        return Ok(false);
+    }
+    ensure!(
+        output.status.success(),
+        "Photo download failed for {url}: {}",
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    Ok(true)
 }
 
 pub fn download(catalog: &Path, output: &Path, per_species: usize) -> Result<()> {
@@ -203,7 +214,9 @@ pub fn download(catalog: &Path, output: &Path, per_species: usize) -> Result<()>
                     let file = PathBuf::from("images")
                         .join(format!("{}-{}.{extension}", observation.id, photo.id));
                     let path = output.join(&file);
-                    download_photo(&url, &path)?;
+                    if !download_photo(&url, &path)? {
+                        continue;
+                    }
                     let pixel_hash = data::pixel_digest(&path)
                         .with_context(|| format!("Invalid downloaded image: {url}"))?;
                     if !pixel_hashes.insert(pixel_hash) {
