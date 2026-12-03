@@ -123,7 +123,12 @@ fn photo_source(photo: &Photo) -> Option<(String, &'static str, &'static str, &s
     let url = photo.url.as_deref()?;
     let base = format!("{IMAGE_HOST}{}/", photo.id);
     let (size, extension) = url.strip_prefix(&base)?.split_once('.')?;
-    if attribution.is_empty() || !matches!(size, "square" | "thumb" | "small" | "medium" | "large" | "original") {
+    if attribution.is_empty()
+        || !matches!(
+            size,
+            "square" | "thumb" | "small" | "medium" | "large" | "original"
+        )
+    {
         return None;
     }
     let extension = match extension {
@@ -133,7 +138,12 @@ fn photo_source(photo: &Photo) -> Option<(String, &'static str, &'static str, &s
         "webp" => "webp",
         _ => return None,
     };
-    Some((format!("{base}medium.{extension}"), extension, license, attribution))
+    Some((
+        format!("{base}medium.{extension}"),
+        extension,
+        license,
+        attribution,
+    ))
 }
 
 fn download_photo(url: &str, path: &Path) -> Result<()> {
@@ -201,7 +211,10 @@ pub fn download(catalog: &Path, output: &Path, per_species: usize) -> Result<()>
                         continue;
                     }
                     let sha256 = data::digest(&path)?;
-                    let source = format!("https://www.inaturalist.org/observations/{}", observation.id);
+                    let source = format!(
+                        "https://www.inaturalist.org/observations/{}",
+                        observation.id
+                    );
                     attributions.serialize(Attribution {
                         path: &file,
                         observation: &source,
