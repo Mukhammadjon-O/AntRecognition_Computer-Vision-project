@@ -1,12 +1,13 @@
 use crate::data;
 use crate::features::{self, CacheMetadata, FeatureStore, DIM, PIPELINE, SIZE};
 use crate::metrics::{self, Metrics};
+use crate::taxonomy::{self, Taxon};
 use anyhow::{ensure, Result};
 use candle_core::{DType, Device, Module, Var};
 use candle_nn::{Linear, Optimizer, ParamsAdamW, VarBuilder};
 use rand::{rngs::StdRng, seq::SliceRandom, Rng, SeedableRng};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 
@@ -28,6 +29,8 @@ pub struct ModelMetadata {
     pub image_size: usize,
     pub encoder_sha256: String,
     pub classes: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub taxonomy: BTreeMap<String, Taxon>,
     pub selected_epoch: usize,
     pub validation: Metrics,
     pub training: TrainConfig,
@@ -58,6 +61,15 @@ fn evaluate_head(
 }
 
 pub fn train(cache: &Path, output: &Path, config: TrainConfig) -> Result<()> {
+    train_with_taxonomy(cache, output, config, None)
+}
+
+pub fn train_with_taxonomy(
+    cache: &Path,
+    output: &Path,
+    config: TrainConfig,
+    catalog: Option<&Path>,
+) -> Result<()> {
     ensure!(
         config.epochs > 0 && config.patience > 0,
         "epochs and patience must be positive"
@@ -71,6 +83,16 @@ pub fn train(cache: &Path, output: &Path, config: TrainConfig) -> Result<()> {
         "Learning rate must be finite and positive"
     );
     let mut store = FeatureStore::open(cache)?;
+    let mut taxonomy = match catalog {
+        Some(path) => taxonomy::read_catalog(path)?,
+        None => BTreeMap::new(),
+    };
+    if catalog.is_some() {
+        for class in &store.metadata.classes {
+            ensure!(taxonomy.contains_key(class), "Taxonomy is missing {class}");
+        }
+        taxonomy.retain(|name, _| store.metadata.classes.binary_search(name).is_ok());
+    }
     ensure!(
         data::digest(&cache.join("encoder.safetensors"))? == store.metadata.encoder_sha256,
         "Encoder checksum mismatch"
@@ -156,6 +178,7 @@ pub fn train(cache: &Path, output: &Path, config: TrainConfig) -> Result<()> {
                 image_size: SIZE,
                 encoder_sha256: store.metadata.encoder_sha256.clone(),
                 classes: store.metadata.classes.clone(),
+                taxonomy: taxonomy.clone(),
                 selected_epoch: epoch,
                 validation: validation.clone(),
                 training: config.clone(),
@@ -234,12 +257,16 @@ pub fn evaluate(cache: &Path, model: &Path, split: &str, batch: usize) -> Result
 pub struct Candidate {
     pub scientific_name: String,
     pub score: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taxonomy: Option<Taxon>,
 }
 
 #[derive(Serialize)]
 pub struct Prediction {
     pub accepted: bool,
     pub scientific_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub english_name: Option<String>,
     pub score: f32,
     pub threshold: f32,
     pub candidates: Vec<Candidate>,
@@ -278,9 +305,18 @@ pub fn predict(
     order.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]).then(a.cmp(&b)));
     let best = order[0];
     let accepted = scores[best] >= threshold;
+    let english_name = if accepted {
+        metadata
+            .taxonomy
+            .get(&metadata.classes[best])
+            .and_then(|taxon| taxon.english_name.clone())
+    } else {
+        None
+    };
     Ok(Prediction {
         accepted,
         scientific_name: accepted.then(|| metadata.classes[best].clone()),
+        english_name,
         score: scores[best],
         threshold,
         candidates: order
@@ -289,6 +325,7 @@ pub fn predict(
             .map(|i| Candidate {
                 scientific_name: metadata.classes[i].clone(),
                 score: scores[i],
+                taxonomy: metadata.taxonomy.get(&metadata.classes[i]).cloned(),
             })
             .collect(),
     })

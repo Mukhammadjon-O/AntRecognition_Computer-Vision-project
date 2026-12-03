@@ -202,12 +202,26 @@ fn ten_class_head_trains_reloads_and_detects_corrupted_cache() {
         patience: 4,
         seed: 42,
     };
-    learning::train(&cache, &output, config.clone()).unwrap();
+    let taxonomy = temp.path().join("species.csv");
+    let mut catalog = String::from("scientific_name,english_name,genus,family,source\n");
+    for i in (0..10).rev() {
+        catalog.push_str(&format!(
+            "Genus species{i},Species {i},Genus,Formicidae,https://example.test/{i}\n"
+        ));
+    }
+    fs::write(&taxonomy, catalog).unwrap();
+    learning::train_with_taxonomy(&cache, &output, config.clone(), Some(&taxonomy)).unwrap();
     let evaluation = learning::evaluate(&cache, &output, "test", 7).unwrap();
     assert_eq!(evaluation.samples, 10);
     assert_eq!(evaluation.accuracy, 1.);
     assert_eq!(evaluation.macro_f1, 1.);
-    assert!(learning::load_metadata(&output).unwrap().selected_epoch > 0);
+    let model = learning::load_metadata(&output).unwrap();
+    assert!(model.selected_epoch > 0);
+    assert_eq!(model.taxonomy.len(), 10);
+    assert_eq!(
+        model.taxonomy["Genus species0"].english_name.as_deref(),
+        Some("Species 0")
+    );
     assert!(learning::train(&cache, &output, config).is_err());
     let mut corrupted = fs::read(cache.join("features.bin")).unwrap();
     corrupted[0] ^= 1;

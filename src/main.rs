@@ -1,4 +1,4 @@
-use ant_cv::{data, features, learning};
+use ant_cv::{data, features, inaturalist, learning};
 use anyhow::{ensure, Result};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -14,6 +14,15 @@ struct Args {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(about = "Download a starter dataset from iNaturalist")]
+    Dataset {
+        #[arg(long, default_value = "data/species.csv")]
+        catalog: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+        #[arg(long, default_value_t = 60)]
+        per_species: usize,
+    },
     Prepare {
         #[arg(long)]
         input: PathBuf,
@@ -41,6 +50,8 @@ enum Command {
         cache: PathBuf,
         #[arg(long)]
         output: PathBuf,
+        #[arg(long)]
+        taxonomy: Option<PathBuf>,
         #[arg(long, default_value_t = 40)]
         epochs: usize,
         #[arg(long, default_value_t = 32)]
@@ -87,6 +98,11 @@ fn main() -> Result<()> {
         .num_threads(args.threads)
         .build_global()?;
     match args.command {
+        Command::Dataset {
+            catalog,
+            output,
+            per_species,
+        } => inaturalist::download(&catalog, &output, per_species),
         Command::Prepare {
             input,
             output,
@@ -103,12 +119,13 @@ fn main() -> Result<()> {
         Command::Train {
             cache,
             output,
+            taxonomy,
             epochs,
             batch,
             learning_rate,
             patience,
             seed,
-        } => learning::train(
+        } => learning::train_with_taxonomy(
             &cache,
             &output,
             learning::TrainConfig {
@@ -118,6 +135,7 @@ fn main() -> Result<()> {
                 patience,
                 seed,
             },
+            taxonomy.as_deref(),
         ),
         Command::Evaluate {
             cache,

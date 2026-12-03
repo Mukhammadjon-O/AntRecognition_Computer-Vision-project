@@ -2,7 +2,26 @@
 
 Классификатор видов муравьёв для Ryzen 5 7535HS, 8 ГБ RAM и RTX 2050 4 ГБ VRAM. Весь исполняемый алгоритм, подготовка данных, обучение, оценка и предсказание написаны на Rust. Python и LibTorch не требуются. Исходники Rust не содержат комментариев.
 
-Версия рассчитана на **10 видов**, но число классов определяется по manifest, начиная с двух. В репозитории нет фотографий муравьёв и обученного видового классификатора. Для реального распознавания нужно собрать размеченный датасет и выполнить обучение.
+В каталоге есть **10 видов**, а число классов модели задаёт manifest. Команда `dataset` собирает стартовую выборку фотографий iNaturalist. Обучение создаёт переносимую модель для распознавания офлайн.
+
+## Первый запуск
+
+Собери бинарник и скачай веса ResNet-18 по инструкциям ниже. Для загрузки фотографий потребуется `curl` в PATH. Команды для Windows PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force runs | Out-Null
+$ant = ".\target\release\ant-cv.exe"
+& $ant dataset --output data/inaturalist --per-species 60
+& $ant prepare --input data/inaturalist/raw.csv --output data/inaturalist/manifest.csv
+& $ant cache --manifest data/inaturalist/manifest.csv --weights weights/resnet18.safetensors --output cache --device cpu
+& $ant train --cache cache --output runs/baseline --taxonomy data/species.csv
+& $ant evaluate --cache cache --model runs/baseline --split test | Set-Content -Encoding utf8 runs/baseline/test_metrics.json
+& $ant predict --model runs/baseline --image "C:/Photos/ant.jpg"
+```
+
+В Linux используй `target/release/ant-cv` и перенаправь stdout `evaluate` в файл через `>`. После CUDA-сборки можно указать `--device cuda` для `cache` и `predict`.
+
+`--per-species 60` запрашивает 600 фотографий для десяти видов. Перед обучением просмотри кадры и убери нечёткие снимки, коллажи и изображения с несколькими насекомыми. Для проверки на своих кадрах собери отдельную выборку с подтверждёнными метками, включая похожие виды и разные условия съёмки.
 
 ## Алгоритм
 
@@ -46,7 +65,6 @@
 ```powershell
 git clone https://github.com/Mukhammadjon-O/AntRecognition_Computer-Vision-project.git
 cd AntRecognition_Computer-Vision-project
-git switch ant-cv-v0.2-rust
 $env:RUSTFLAGS = "-C target-cpu=native"
 cargo build --release --locked
 .\target\release\ant-cv.exe --help
@@ -93,9 +111,9 @@ curl.exe -fL "https://huggingface.co/lmz/candle-resnet/resolve/cd40f1af03f724a92
 
 ## Данные
 
-Создай `data/raw.csv` по примеру [data/raw.example.csv](data/raw.example.csv). Пути внутри CSV считаются относительно самого CSV. Заполни реальные specimen IDs, ссылки на источники и лицензии фотографий. Подробности — в [data/README.md](data/README.md).
+Для своей коллекции создай `data/raw.csv` по примеру [data/raw.example.csv](data/raw.example.csv). Пути внутри CSV считаются относительно самого CSV. Заполни реальные specimen IDs, ссылки на источники и лицензии фотографий. Подробности — в [data/README.md](data/README.md).
 
-Данные не скачиваются автоматически. Несколько фотографий одного экземпляра должны иметь одинаковый `specimen_id`. Идентификатор должен быть уникален во всём manifest, например с префиксом источника. Изображения одной серии без точного specimen ID также группируй по серии, чтобы уменьшить утечку.
+Несколько фотографий одного экземпляра должны иметь одинаковый `specimen_id`. Идентификатор должен быть уникален во всём manifest, например с префиксом источника. Изображения одной серии без точного specimen ID также группируй по серии, чтобы уменьшить утечку.
 
 Технический минимум — три независимых экземпляра каждого вида: по одному в каждую выборку. Для оценки качества этого недостаточно. Практическая первая цель — около 100 независимых экземпляров на вид с разнообразием фонов и съёмки. Выбирай десять видов, для которых доступны достоверно размеченные фотографии с допустимыми условиями использования.
 
@@ -127,11 +145,13 @@ New-Item -ItemType Directory -Force runs | Out-Null
 
 Метрики: loss, accuracy, balanced accuracy, macro-F1, F1 каждого класса и confusion matrix. Порядок классов записан в `model.json`; строки confusion matrix — реальные метки, столбцы — предсказанные.
 
-Порог 0.6 — исходная эвристика, которую можно подбирать только по validation. При score ниже порога JSON содержит `accepted: false` и `scientific_name: null`, но сохраняет кандидатов. Softmax score не является калиброванной вероятностью. Порог не гарантирует распознавания неизвестного вида или отсутствия муравья: классификатор может уверенно ошибаться на таких кадрах. Для серьёзного применения нужны отдельная проверка неизвестных классов и калибровка. Латинские названия берутся из меток датасета; английские названия и таксономическая база относятся к следующему этапу проекта.
+Порог 0.6 — исходная эвристика, которую можно подбирать только по validation. При score ниже порога JSON содержит `accepted: false` и `scientific_name: null`, но сохраняет кандидатов. Softmax score не является калиброванной вероятностью. Порог не гарантирует распознавания неизвестного вида или отсутствия муравья: классификатор может уверенно ошибаться на таких кадрах. Для серьёзного применения нужны отдельная проверка неизвестных классов и калибровка.
+
+`train --taxonomy data/species.csv` встраивает английские названия при наличии, род, семейство и источник в `model.json`. `predict` читает эти сведения офлайн. В JSON таксономия находится в каждом кандидате, а `english_name` верхнего уровня появляется для принятого предсказания с известным английским названием. Старые модели без каталога по-прежнему выдают научные названия.
 
 ## Linux
 
-Нужны Rust и системный C/C++ linker. CUDA-сборка дополнительно использует NVIDIA driver и CUDA Toolkit. Команды после клонирования и перехода в ветку:
+Нужны Rust и системный C/C++ linker. CUDA-сборка дополнительно использует NVIDIA driver и CUDA Toolkit. Команды после клонирования:
 
 ```bash
 RUSTFLAGS="-C target-cpu=native" cargo build --release --locked

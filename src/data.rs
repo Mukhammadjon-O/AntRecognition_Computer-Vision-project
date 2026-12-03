@@ -36,6 +36,15 @@ pub fn digest(path: &Path) -> Result<String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+pub(crate) fn pixel_digest(path: &Path) -> Result<String> {
+    let image = crate::features::decode(path)?;
+    let mut hasher = Sha256::new();
+    hasher.update(image.width().to_le_bytes());
+    hasher.update(image.height().to_le_bytes());
+    hasher.update(image.as_raw());
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
 pub fn read_manifest(path: &Path) -> Result<Vec<Sample>> {
     let base = path.parent().unwrap_or(Path::new("."));
     let mut reader = csv::Reader::from_path(path)?;
@@ -96,12 +105,7 @@ pub fn audit(samples: &mut [Sample], require_splits: bool) -> Result<Vec<String>
             "Duplicate image bytes: {}",
             sample.path.display()
         );
-        let image = crate::features::decode(&sample.path)?;
-        let mut hasher = Sha256::new();
-        hasher.update(image.width().to_le_bytes());
-        hasher.update(image.height().to_le_bytes());
-        hasher.update(image.as_raw());
-        let pixel_hash = format!("{:x}", hasher.finalize());
+        let pixel_hash = pixel_digest(&sample.path)?;
         ensure!(
             pixels.insert(pixel_hash, sample.path.clone()).is_none(),
             "Duplicate decoded pixels: {}",
