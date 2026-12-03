@@ -2,6 +2,8 @@ name: Rust
 on:
   push:
   pull_request:
+  workflow_dispatch:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -19,3 +21,31 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+  baseline:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.body, '[run-ant-baseline]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - name: Download and verify encoder
+        run: |
+          curl --fail --location --retry 2 https://huggingface.co/lmz/candle-resnet/resolve/cd40f1af03f724a924d924e47cdc83da13aae32d/resnet18.safetensors --output encoder.safetensors
+          echo '694f673df6520a3158624e8a89af086f59923ee4cd7436fe5bc3bc71d295ad81  encoder.safetensors' | sha256sum --check
+      - name: Train and evaluate on iNaturalist
+        run: |
+          ant=target/release/ant-cv
+          "$ant" dataset --output data/inaturalist --per-species 60
+          "$ant" prepare --input data/inaturalist/raw.csv --output data/inaturalist/manifest.csv
+          "$ant" cache --manifest data/inaturalist/manifest.csv --weights encoder.safetensors --output cache
+          mkdir runs
+          "$ant" train --cache cache --output runs/baseline --taxonomy data/species.csv
+          "$ant" evaluate --cache cache --model runs/baseline --split test > runs/baseline/test_metrics.json
+          "$ant" predict --model runs/baseline --image "$(find data/inaturalist/images -type f -print -quit)" > runs/baseline/example_prediction.json
+          cp data/inaturalist/raw.csv data/inaturalist/attribution.csv data/species.csv runs/baseline/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ant-cv-baseline
+          path: runs/baseline
