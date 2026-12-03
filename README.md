@@ -11,7 +11,7 @@
 ```powershell
 New-Item -ItemType Directory -Force runs | Out-Null
 $ant = ".\target\release\ant-cv.exe"
-& $ant dataset --output data/inaturalist --per-species 60
+& $ant dataset --output data/inaturalist --per-species 60 --min-per-species 20
 & $ant prepare --input data/inaturalist/raw.csv --output data/inaturalist/manifest.csv
 & $ant cache --manifest data/inaturalist/manifest.csv --weights weights/resnet18.safetensors --output cache --device cpu
 & $ant train --cache cache --output runs/baseline --taxonomy data/species.csv
@@ -21,7 +21,7 @@ $ant = ".\target\release\ant-cv.exe"
 
 В Linux используй `target/release/ant-cv` и перенаправь stdout `evaluate` в файл через `>`. После CUDA-сборки можно указать `--device cuda` для `cache` и `predict`.
 
-`--per-species 60` запрашивает 600 фотографий для десяти видов. Перед обучением просмотри кадры и убери нечёткие снимки, коллажи и изображения с несколькими насекомыми. Для проверки на своих кадрах собери отдельную выборку с подтверждёнными метками, включая похожие виды и разные условия съёмки.
+Команда выше запрашивает до 60 снимков каждого вида и требует хотя бы 20. Перед обучением просмотри кадры и убери нечёткие снимки, коллажи и изображения с несколькими насекомыми. Для проверки на своих кадрах собери отдельную выборку с подтверждёнными метками, включая похожие виды и разные условия съёмки.
 
 ## Алгоритм
 
