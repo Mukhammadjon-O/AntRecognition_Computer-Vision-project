@@ -5,3 +5,8 @@
 /data/images/
 /data/manifest.csv
 /data/raw.csv
+/data/originals/
+/models/first/encoder.safetensors
+/cache-first/
+/runs-first/
+/test-copy/

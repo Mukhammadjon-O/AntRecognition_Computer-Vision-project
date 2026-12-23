@@ -20,6 +20,12 @@ pub struct Sample {
     pub source: String,
     #[serde(default)]
     pub license: String,
+    #[serde(default)]
+    pub credit: String,
+    #[serde(default)]
+    pub specimen_url: String,
+    #[serde(default)]
+    pub gbif_url: String,
 }
 
 pub fn digest(path: &Path) -> Result<String> {
@@ -189,4 +195,23 @@ pub fn prepare(input: &Path, output: &Path, seed: u64) -> Result<()> {
 pub fn new_directory(path: &Path) -> Result<()> {
     fs::create_dir(path)
         .with_context(|| format!("Choose a new output directory: {}", path.display()))
+}
+
+pub fn export_test(manifest: &Path, output: &Path) -> Result<()> {
+    let mut samples = read_manifest(manifest)?;
+    audit(&mut samples, true)?;
+    new_directory(output)?;
+    let mut writer = csv::Writer::from_path(output.join("labels.csv"))?;
+    let mut test: Vec<_> = samples.into_iter().filter(|r| r.split == "test").collect();
+    test.shuffle(&mut StdRng::seed_from_u64(42));
+    for (i, mut row) in test.into_iter().enumerate() {
+        let name = format!("ant_{:03}.png", i + 1);
+        let path = output.join(&name);
+        crate::features::letterbox(&row.path)?.save(&path)?;
+        row.path = name.into();
+        row.sha256 = digest(&path)?;
+        writer.serialize(row)?;
+    }
+    writer.flush()?;
+    Ok(())
 }

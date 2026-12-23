@@ -1,0 +1,170 @@
+{
+  "version": "0.3.0",
+  "architecture": "resnet18-imagenet-frozen",
+  "preprocessing": "rgb-exif-letterbox512-triangle-imagenet-v2",
+  "dimension": 512,
+  "image_size": 512,
+  "encoder_sha256": "694f673df6520a3158624e8a89af086f59923ee4cd7436fe5bc3bc71d295ad81",
+  "head_sha256": "1c88260c9c4fa1f872bd0a4697ac37d2b245b842fd736fab8438204c3f7b5b72",
+  "classes": [
+    "Camponotus maculatus",
+    "Cardiocondyla emeryi",
+    "Diacamma rugosum",
+    "Hypoponera opaciceps",
+    "Monomorium exiguum",
+    "Mystrium camillae",
+    "Pheidole megacephala",
+    "Strumigenys louisianae",
+    "Tapinoma melanocephalum",
+    "Tetramorium sericeiventre"
+  ],
+  "selected_epoch": 85,
+  "validation": {
+    "samples": 50,
+    "loss": 0.2072176022251676,
+    "accuracy": 0.94,
+    "balanced_accuracy": 0.9399999999999998,
+    "macro_f1": 0.9393939393939392,
+    "per_class_f1": [
+      0.8888888888888888,
+      0.9090909090909091,
+      1.0,
+      0.8888888888888888,
+      0.8888888888888888,
+      1.0,
+      1.0,
+      0.9090909090909091,
+      1.0,
+      0.9090909090909091
+    ],
+    "confusion_matrix": [
+      [
+        4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        4,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5
+      ]
+    ]
+  },
+  "training": {
+    "epochs": 100,
+    "batch": 32,
+    "learning_rate": 0.003,
+    "patience": 18,
+    "seed": 42
+  }
+}

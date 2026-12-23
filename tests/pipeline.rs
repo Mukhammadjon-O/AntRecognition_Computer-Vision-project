@@ -30,6 +30,9 @@ fn samples(root: &Path) -> Vec<Sample> {
                     sha256: String::new(),
                     source: String::new(),
                     license: String::new(),
+                    credit: String::new(),
+                    specimen_url: String::new(),
+                    gbif_url: String::new(),
                 });
             }
         }
@@ -173,13 +176,16 @@ fn ten_class_head_trains_reloads_and_detects_corrupted_cache() {
                     sha256: String::new(),
                     source: String::new(),
                     license: String::new(),
+                    credit: String::new(),
+                    specimen_url: String::new(),
+                    gbif_url: String::new(),
                 },
             });
         }
     }
     drop(file);
     let metadata = CacheMetadata {
-        version: "0.2.0".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
         architecture: "resnet18-imagenet-frozen".into(),
         preprocessing: PIPELINE.into(),
         dimension: DIM,
@@ -209,6 +215,8 @@ fn ten_class_head_trains_reloads_and_detects_corrupted_cache() {
     assert_eq!(evaluation.macro_f1, 1.);
     assert!(learning::load_metadata(&output).unwrap().selected_epoch > 0);
     assert!(learning::train(&cache, &output, config).is_err());
+    fs::write(output.join("head.safetensors"), b"corrupt").unwrap();
+    assert!(learning::load_metadata(&output).is_err());
     let mut corrupted = fs::read(cache.join("features.bin")).unwrap();
     corrupted[0] ^= 1;
     fs::write(cache.join("features.bin"), corrupted).unwrap();
@@ -269,9 +277,48 @@ fn pretrained_encoder_pipeline() {
     .unwrap();
     let m = learning::evaluate(&cache, &output, "test", 3).unwrap();
     assert_eq!(m.samples, 2);
+    let folder = temp.path().join("test-images");
+    data::export_test(&manifest, &folder).unwrap();
+    let report = learning::test_images(&output, &folder, "cpu").unwrap();
+    assert_eq!(report.metrics.confusion_matrix, m.confusion_matrix);
+    assert_eq!(report.predictions.len(), 2);
     let result = learning::predict(&output, &samples[0].path, "cpu", 5, 1.).unwrap();
     assert_eq!(result.candidates.len(), 2);
     assert!((result.candidates.iter().map(|c| c.score).sum::<f32>() - 1.).abs() < 1e-6);
     assert!(!result.accepted);
     assert!(result.scientific_name.is_none());
+}
+
+#[test]
+fn exported_test_images_match_original_inputs_and_keep_credits() {
+    assert_eq!(SIZE, 512);
+    let temp = tempfile::tempdir().unwrap();
+    let mut samples = samples(temp.path());
+    data::assign_splits(&mut samples, 42).unwrap();
+    let manifest = temp.path().join("manifest.csv");
+    let mut writer = csv::Writer::from_path(&manifest).unwrap();
+    for row in &mut samples {
+        row.credit = format!("source for {}", row.specimen_id);
+        writer.serialize(row).unwrap();
+    }
+    writer.flush().unwrap();
+    let output = temp.path().join("export");
+    data::export_test(&manifest, &output).unwrap();
+    assert!(data::export_test(&manifest, &output).is_err());
+    let mut rows = data::read_manifest(&output.join("labels.csv")).unwrap();
+    assert_eq!(
+        rows.len(),
+        samples.iter().filter(|r| r.split == "test").count()
+    );
+    data::audit(&mut rows, false).unwrap();
+    for row in rows {
+        assert_eq!(row.split, "test");
+        assert_eq!(image::image_dimensions(&row.path).unwrap(), (512, 512));
+        assert_eq!(row.credit, format!("source for {}", row.specimen_id));
+        let exported = features::preprocess(&row.path, false).unwrap();
+        assert!(samples.iter().any(|s| s.specimen_id == row.specimen_id
+            && s.species == row.species
+            && s.split == "test"
+            && features::preprocess(&s.path, false).unwrap() == exported));
+    }
 }

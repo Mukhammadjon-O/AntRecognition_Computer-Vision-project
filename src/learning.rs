@@ -27,6 +27,7 @@ pub struct ModelMetadata {
     pub dimension: usize,
     pub image_size: usize,
     pub encoder_sha256: String,
+    pub head_sha256: String,
     pub classes: Vec<String>,
     pub selected_epoch: usize,
     pub validation: Metrics,
@@ -149,12 +150,13 @@ pub fn train(cache: &Path, output: &Path, config: TrainConfig) -> Result<()> {
             ]);
             candle_core::safetensors::save(&tensors, output.join("head.safetensors"))?;
             let metadata = ModelMetadata {
-                version: "0.2.0".into(),
+                version: env!("CARGO_PKG_VERSION").into(),
                 architecture: store.metadata.architecture.clone(),
                 preprocessing: PIPELINE.into(),
                 dimension: DIM,
                 image_size: SIZE,
                 encoder_sha256: store.metadata.encoder_sha256.clone(),
+                head_sha256: data::digest(&output.join("head.safetensors"))?,
                 classes: store.metadata.classes.clone(),
                 selected_epoch: epoch,
                 validation: validation.clone(),
@@ -186,7 +188,7 @@ pub fn train(cache: &Path, output: &Path, config: TrainConfig) -> Result<()> {
 pub fn load_metadata(path: &Path) -> Result<ModelMetadata> {
     let metadata: ModelMetadata = serde_json::from_slice(&fs::read(path.join("model.json"))?)?;
     ensure!(
-        metadata.version == "0.2.0"
+        metadata.version == env!("CARGO_PKG_VERSION")
             && metadata.architecture == "resnet18-imagenet-frozen"
             && metadata.preprocessing == PIPELINE
             && metadata.dimension == DIM
@@ -196,6 +198,10 @@ pub fn load_metadata(path: &Path) -> Result<ModelMetadata> {
     ensure!(
         metadata.classes.len() >= 2 && metadata.classes.windows(2).all(|w| w[0] < w[1]),
         "Invalid model classes"
+    );
+    ensure!(
+        data::digest(&path.join("head.safetensors"))? == metadata.head_sha256,
+        "Classifier checksum mismatch"
     );
     Ok(metadata)
 }
@@ -257,22 +263,9 @@ pub fn predict(
         threshold.is_finite() && (0.0..=1.0).contains(&threshold),
         "Threshold must be between 0 and 1"
     );
-    let metadata = load_metadata(model_dir)?;
-    let encoder_path = model_dir.join("encoder.safetensors");
-    ensure!(
-        data::digest(&encoder_path)? == metadata.encoder_sha256,
-        "Encoder checksum mismatch"
-    );
-    let device = features::device(device_name)?;
-    let encoder = features::encoder(&encoder_path, &device)?;
-    let feature = features::extract(&encoder, &[(image, false)], &device)?;
-    let head = load_head(model_dir, metadata.classes.len())?;
-    let input = candle_core::Tensor::from_vec(
-        feature.into_iter().flatten().collect::<Vec<_>>(),
-        (1, DIM),
-        &Device::Cpu,
-    )?;
-    let logits = head.forward(&input)?.flatten_all()?.to_vec1::<f32>()?;
+    let classifier = Classifier::open(model_dir, device_name)?;
+    let metadata = &classifier.metadata;
+    let logits = classifier.logits(image)?;
     let scores = metrics::probabilities(&logits)?;
     let mut order: Vec<_> = (0..scores.len()).collect();
     order.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]).then(a.cmp(&b)));
@@ -291,5 +284,101 @@ pub fn predict(
                 score: scores[i],
             })
             .collect(),
+    })
+}
+
+struct Classifier {
+    metadata: ModelMetadata,
+    device: Device,
+    encoder: candle_nn::Func<'static>,
+    head: Linear,
+}
+
+impl Classifier {
+    fn open(path: &Path, device_name: &str) -> Result<Self> {
+        let metadata = load_metadata(path)?;
+        let weights = path.join("encoder.safetensors");
+        ensure!(
+            data::digest(&weights)? == metadata.encoder_sha256,
+            "Encoder checksum mismatch"
+        );
+        let device = features::device(device_name)?;
+        let encoder = features::encoder(&weights, &device)?;
+        let head = load_head(path, metadata.classes.len())?;
+        Ok(Self {
+            metadata,
+            device,
+            encoder,
+            head,
+        })
+    }
+
+    fn logits(&self, image: &Path) -> Result<Vec<f32>> {
+        let feature = features::extract(&self.encoder, &[(image, false)], &self.device)?;
+        let input = candle_core::Tensor::from_vec(
+            feature.into_iter().flatten().collect::<Vec<_>>(),
+            (1, DIM),
+            &Device::Cpu,
+        )?;
+        Ok(self.head.forward(&input)?.flatten_all()?.to_vec1::<f32>()?)
+    }
+}
+
+#[derive(Serialize)]
+pub struct TestResult {
+    pub classes: Vec<String>,
+    pub metrics: Metrics,
+    pub predictions: Vec<TestPrediction>,
+}
+
+#[derive(Serialize)]
+pub struct TestPrediction {
+    pub image: String,
+    pub expected: String,
+    pub predicted: String,
+    pub score: f32,
+}
+
+pub fn test_images(model_dir: &Path, images: &Path, device_name: &str) -> Result<TestResult> {
+    let mut samples = data::read_manifest(&images.join("labels.csv"))?;
+    ensure!(
+        samples.iter().all(|r| r.split == "test"),
+        "Expected only test rows"
+    );
+    let classes = data::audit(&mut samples, false)?;
+    let classifier = Classifier::open(model_dir, device_name)?;
+    ensure!(
+        classes == classifier.metadata.classes,
+        "Test classes differ from model"
+    );
+    let mut labels = Vec::new();
+    let mut logits = Vec::new();
+    let mut predictions = Vec::new();
+    for sample in samples {
+        let row = classifier.logits(&sample.path)?;
+        let top = metrics::argmax(&row);
+        labels.push(
+            classes
+                .binary_search(&sample.species)
+                .expect("audited class"),
+        );
+        predictions.push(TestPrediction {
+            image: sample
+                .path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            expected: sample.species,
+            predicted: classes[top].clone(),
+            score: metrics::probabilities(&row)?[top],
+        });
+        logits.push(row);
+    }
+    let metrics = metrics::from_logits(&labels, &logits, classes.len())?;
+    Ok(TestResult {
+        classes,
+        metrics,
+        predictions,
     })
 }

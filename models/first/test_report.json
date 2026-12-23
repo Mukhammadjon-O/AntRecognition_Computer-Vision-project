@@ -1,0 +1,457 @@
+{
+  "classes": [
+    "Camponotus maculatus",
+    "Cardiocondyla emeryi",
+    "Diacamma rugosum",
+    "Hypoponera opaciceps",
+    "Monomorium exiguum",
+    "Mystrium camillae",
+    "Pheidole megacephala",
+    "Strumigenys louisianae",
+    "Tapinoma melanocephalum",
+    "Tetramorium sericeiventre"
+  ],
+  "metrics": {
+    "samples": 50,
+    "loss": 0.11132019233981527,
+    "accuracy": 0.96,
+    "balanced_accuracy": 0.96,
+    "macro_f1": 0.9597979797979799,
+    "per_class_f1": [
+      1.0,
+      0.8888888888888888,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.8,
+      0.9090909090909091,
+      1.0,
+      1.0
+    ],
+    "confusion_matrix": [
+      [
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        4,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5
+      ]
+    ]
+  },
+  "predictions": [
+    {
+      "image": "ant_001.png",
+      "expected": "Diacamma rugosum",
+      "predicted": "Diacamma rugosum",
+      "score": 0.991159
+    },
+    {
+      "image": "ant_002.png",
+      "expected": "Camponotus maculatus",
+      "predicted": "Camponotus maculatus",
+      "score": 0.92458785
+    },
+    {
+      "image": "ant_003.png",
+      "expected": "Hypoponera opaciceps",
+      "predicted": "Hypoponera opaciceps",
+      "score": 0.9522342
+    },
+    {
+      "image": "ant_004.png",
+      "expected": "Pheidole megacephala",
+      "predicted": "Pheidole megacephala",
+      "score": 0.9396955
+    },
+    {
+      "image": "ant_005.png",
+      "expected": "Mystrium camillae",
+      "predicted": "Mystrium camillae",
+      "score": 0.9969298
+    },
+    {
+      "image": "ant_006.png",
+      "expected": "Tetramorium sericeiventre",
+      "predicted": "Tetramorium sericeiventre",
+      "score": 0.78589123
+    },
+    {
+      "image": "ant_007.png",
+      "expected": "Cardiocondyla emeryi",
+      "predicted": "Pheidole megacephala",
+      "score": 0.47335675
+    },
+    {
+      "image": "ant_008.png",
+      "expected": "Mystrium camillae",
+      "predicted": "Mystrium camillae",
+      "score": 0.9946292
+    },
+    {
+      "image": "ant_009.png",
+      "expected": "Cardiocondyla emeryi",
+      "predicted": "Cardiocondyla emeryi",
+      "score": 0.8402707
+    },
+    {
+      "image": "ant_010.png",
+      "expected": "Strumigenys louisianae",
+      "predicted": "Strumigenys louisianae",
+      "score": 0.7082461
+    },
+    {
+      "image": "ant_011.png",
+      "expected": "Mystrium camillae",
+      "predicted": "Mystrium camillae",
+      "score": 0.9649725
+    },
+    {
+      "image": "ant_012.png",
+      "expected": "Pheidole megacephala",
+      "predicted": "Strumigenys louisianae",
+      "score": 0.5237852
+    },
+    {
+      "image": "ant_013.png",
+      "expected": "Strumigenys louisianae",
+      "predicted": "Strumigenys louisianae",
+      "score": 0.9962224
+    },
+    {
+      "image": "ant_014.png",
+      "expected": "Diacamma rugosum",
+      "predicted": "Diacamma rugosum",
+      "score": 0.977439
+    },
+    {
+      "image": "ant_015.png",
+      "expected": "Camponotus maculatus",
+      "predicted": "Camponotus maculatus",
+      "score": 0.9914119
+    },
+    {
+      "image": "ant_016.png",
+      "expected": "Strumigenys louisianae",
+      "predicted": "Strumigenys louisianae",
+      "score": 0.86087936
+    },
+    {
+      "image": "ant_017.png",
+      "expected": "Cardiocondyla emeryi",
+      "predicted": "Cardiocondyla emeryi",
+      "score": 0.88246834
+    },
+    {
+      "image": "ant_018.png",
+      "expected": "Pheidole megacephala",
+      "predicted": "Pheidole megacephala",
+      "score": 0.9986614
+    },
+    {
+      "image": "ant_019.png",
+      "expected": "Monomorium exiguum",
+      "predicted": "Monomorium exiguum",
+      "score": 0.87624484
+    },
+    {
+      "image": "ant_020.png",
+      "expected": "Monomorium exiguum",
+      "predicted": "Monomorium exiguum",
+      "score": 0.98709863
+    },
+    {
+      "image": "ant_021.png",
+      "expected": "Monomorium exiguum",
+      "predicted": "Monomorium exiguum",
+      "score": 0.9971342
+    },
+    {
+      "image": "ant_022.png",
+      "expected": "Diacamma rugosum",
+      "predicted": "Diacamma rugosum",
+      "score": 0.9989416
+    },
+    {
+      "image": "ant_023.png",
+      "expected": "Strumigenys louisianae",
+      "predicted": "Strumigenys louisianae",
+      "score": 0.9864965
+    },
+    {
+      "image": "ant_024.png",
+      "expected": "Hypoponera opaciceps",
+      "predicted": "Hypoponera opaciceps",
+      "score": 0.985379
+    },
+    {
+      "image": "ant_025.png",
+      "expected": "Tapinoma melanocephalum",
+      "predicted": "Tapinoma melanocephalum",
+      "score": 0.999218
+    },
+    {
+      "image": "ant_026.png",
+      "expected": "Tetramorium sericeiventre",
+      "predicted": "Tetramorium sericeiventre",
+      "score": 0.9737613
+    },
+    {
+      "image": "ant_027.png",
+      "expected": "Tapinoma melanocephalum",
+      "predicted": "Tapinoma melanocephalum",
+      "score": 0.98702294
+    },
+    {
+      "image": "ant_028.png",
+      "expected": "Camponotus maculatus",
+      "predicted": "Camponotus maculatus",
+      "score": 0.8385686
+    },
+    {
+      "image": "ant_029.png",
+      "expected": "Pheidole megacephala",
+      "predicted": "Pheidole megacephala",
+      "score": 0.9244022
+    },
+    {
+      "image": "ant_030.png",
+      "expected": "Hypoponera opaciceps",
+      "predicted": "Hypoponera opaciceps",
+      "score": 0.9484066
+    },
+    {
+      "image": "ant_031.png",
+      "expected": "Tetramorium sericeiventre",
+      "predicted": "Tetramorium sericeiventre",
+      "score": 0.8059093
+    },
+    {
+      "image": "ant_032.png",
+      "expected": "Tapinoma melanocephalum",
+      "predicted": "Tapinoma melanocephalum",
+      "score": 0.99886876
+    },
+    {
+      "image": "ant_033.png",
+      "expected": "Strumigenys louisianae",
+      "predicted": "Strumigenys louisianae",
+      "score": 0.9994759
+    },
+    {
+      "image": "ant_034.png",
+      "expected": "Monomorium exiguum",
+      "predicted": "Monomorium exiguum",
+      "score": 0.9952389
+    },
+    {
+      "image": "ant_035.png",
+      "expected": "Camponotus maculatus",
+      "predicted": "Camponotus maculatus",
+      "score": 0.9619414
+    },
+    {
+      "image": "ant_036.png",
+      "expected": "Tapinoma melanocephalum",
+      "predicted": "Tapinoma melanocephalum",
+      "score": 0.94132656
+    },
+    {
+      "image": "ant_037.png",
+      "expected": "Monomorium exiguum",
+      "predicted": "Monomorium exiguum",
+      "score": 0.9918556
+    },
+    {
+      "image": "ant_038.png",
+      "expected": "Pheidole megacephala",
+      "predicted": "Pheidole megacephala",
+      "score": 0.5951421
+    },
+    {
+      "image": "ant_039.png",
+      "expected": "Cardiocondyla emeryi",
+      "predicted": "Cardiocondyla emeryi",
+      "score": 0.9959949
+    },
+    {
+      "image": "ant_040.png",
+      "expected": "Mystrium camillae",
+      "predicted": "Mystrium camillae",
+      "score": 0.9027625
+    },
+    {
+      "image": "ant_041.png",
+      "expected": "Diacamma rugosum",
+      "predicted": "Diacamma rugosum",
+      "score": 0.99639124
+    },
+    {
+      "image": "ant_042.png",
+      "expected": "Hypoponera opaciceps",
+      "predicted": "Hypoponera opaciceps",
+      "score": 0.94787526
+    },
+    {
+      "image": "ant_043.png",
+      "expected": "Tetramorium sericeiventre",
+      "predicted": "Tetramorium sericeiventre",
+      "score": 0.9207758
+    },
+    {
+      "image": "ant_044.png",
+      "expected": "Camponotus maculatus",
+      "predicted": "Camponotus maculatus",
+      "score": 0.9993868
+    },
+    {
+      "image": "ant_045.png",
+      "expected": "Tapinoma melanocephalum",
+      "predicted": "Tapinoma melanocephalum",
+      "score": 0.9706434
+    },
+    {
+      "image": "ant_046.png",
+      "expected": "Hypoponera opaciceps",
+      "predicted": "Hypoponera opaciceps",
+      "score": 0.9882825
+    },
+    {
+      "image": "ant_047.png",
+      "expected": "Tetramorium sericeiventre",
+      "predicted": "Tetramorium sericeiventre",
+      "score": 0.9351446
+    },
+    {
+      "image": "ant_048.png",
+      "expected": "Mystrium camillae",
+      "predicted": "Mystrium camillae",
+      "score": 0.99892956
+    },
+    {
+      "image": "ant_049.png",
+      "expected": "Diacamma rugosum",
+      "predicted": "Diacamma rugosum",
+      "score": 0.9967037
+    },
+    {
+      "image": "ant_050.png",
+      "expected": "Cardiocondyla emeryi",
+      "predicted": "Cardiocondyla emeryi",
+      "score": 0.990502
+    }
+  ]
+}

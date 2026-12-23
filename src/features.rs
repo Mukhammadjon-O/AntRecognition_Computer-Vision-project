@@ -9,8 +9,8 @@ use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 pub const DIM: usize = 512;
-pub const SIZE: usize = 224;
-pub const PIPELINE: &str = "rgb-exif-letterbox-triangle-imagenet-v1";
+pub const SIZE: usize = 512;
+pub const PIPELINE: &str = "rgb-exif-letterbox512-triangle-imagenet-v2";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct FeatureRow {
@@ -48,8 +48,11 @@ pub fn decode(path: &Path) -> Result<RgbImage> {
     Ok(image.to_rgb8())
 }
 
-pub fn preprocess(path: &Path, flipped: bool) -> Result<Vec<f32>> {
+pub fn letterbox(path: &Path) -> Result<RgbImage> {
     let image = decode(path)?;
+    if image.dimensions() == (SIZE as u32, SIZE as u32) {
+        return Ok(image);
+    }
     let scale = SIZE as f64 / image.width().max(image.height()) as f64;
     let width = ((image.width() as f64 * scale).round() as u32).clamp(1, SIZE as u32);
     let height = ((image.height() as f64 * scale).round() as u32).clamp(1, SIZE as u32);
@@ -61,6 +64,11 @@ pub fn preprocess(path: &Path, flipped: bool) -> Result<Vec<f32>> {
         ((SIZE as u32 - width) / 2) as i64,
         ((SIZE as u32 - height) / 2) as i64,
     );
+    Ok(square)
+}
+
+pub fn preprocess(path: &Path, flipped: bool) -> Result<Vec<f32>> {
+    let mut square = letterbox(path)?;
     if flipped {
         imageops::flip_horizontal_in_place(&mut square);
     }
@@ -175,7 +183,7 @@ pub fn build_cache(
     file.flush()?;
     fs::copy(weights, output.join("encoder.safetensors"))?;
     let metadata = CacheMetadata {
-        version: "0.2.0".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
         architecture: "resnet18-imagenet-frozen".into(),
         preprocessing: PIPELINE.into(),
         dimension: DIM,
@@ -201,7 +209,7 @@ impl FeatureStore {
     pub fn open(path: &Path) -> Result<Self> {
         let metadata: CacheMetadata = serde_json::from_slice(&fs::read(path.join("cache.json"))?)?;
         ensure!(
-            metadata.version == "0.2.0"
+            metadata.version == env!("CARGO_PKG_VERSION")
                 && metadata.architecture == "resnet18-imagenet-frozen"
                 && metadata.preprocessing == PIPELINE
                 && metadata.dimension == DIM

@@ -14,6 +14,11 @@ struct Args {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Fetch and verify the first model encoder, optionally also the training images.
+    Setup {
+        #[arg(long)]
+        training: bool,
+    },
     Prepare {
         #[arg(long)]
         input: PathBuf,
@@ -21,6 +26,22 @@ enum Command {
         output: PathBuf,
         #[arg(long, default_value_t = 42)]
         seed: u64,
+    },
+    /// Export only held-out images as portable lossless 512x512 PNGs and labels.csv.
+    ExportTest {
+        #[arg(long)]
+        manifest: PathBuf,
+        #[arg(long)]
+        output: PathBuf,
+    },
+    /// Score an exported test folder directly, without a feature cache.
+    Test {
+        #[arg(long)]
+        model: PathBuf,
+        #[arg(long)]
+        images: PathBuf,
+        #[arg(long, default_value = "cpu", value_parser = ["cpu", "cuda"])]
+        device: String,
     },
     Cache {
         #[arg(long)]
@@ -87,11 +108,22 @@ fn main() -> Result<()> {
         .num_threads(args.threads)
         .build_global()?;
     match args.command {
+        Command::Setup { training } => ant_cv::setup::setup(training),
         Command::Prepare {
             input,
             output,
             seed,
         } => data::prepare(&input, &output, seed),
+        Command::ExportTest { manifest, output } => data::export_test(&manifest, &output),
+        Command::Test {
+            model,
+            images,
+            device,
+        } => {
+            let result = learning::test_images(&model, &images, &device)?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+            Ok(())
+        }
         Command::Cache {
             manifest,
             weights,

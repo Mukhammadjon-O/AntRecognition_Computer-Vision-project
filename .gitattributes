@@ -1,0 +1,4 @@
+test-images/*.png binary
+*.safetensors binary
+data/first.csv text eol=lf
+test-images/labels.csv text eol=lf
