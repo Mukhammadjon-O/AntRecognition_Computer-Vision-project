@@ -192,26 +192,35 @@ pub fn prepare(input: &Path, output: &Path, seed: u64) -> Result<()> {
     Ok(())
 }
 
-pub fn new_directory(path: &Path) -> Result<()> {
+pub fn in_new_directory<T>(path: &Path, work: impl FnOnce() -> Result<T>) -> Result<T> {
     fs::create_dir(path)
-        .with_context(|| format!("Choose a new output directory: {}", path.display()))
+        .with_context(|| format!("Choose a new output directory: {}", path.display()))?;
+    work().inspect_err(|_| {
+        if let Err(error) = fs::remove_dir_all(path) {
+            eprintln!(
+                "Could not remove unfinished output {}: {error}",
+                path.display()
+            );
+        }
+    })
 }
 
 pub fn export_test(manifest: &Path, output: &Path) -> Result<()> {
     let mut samples = read_manifest(manifest)?;
     audit(&mut samples, true)?;
-    new_directory(output)?;
-    let mut writer = csv::Writer::from_path(output.join("labels.csv"))?;
-    let mut test: Vec<_> = samples.into_iter().filter(|r| r.split == "test").collect();
-    test.shuffle(&mut StdRng::seed_from_u64(42));
-    for (i, mut row) in test.into_iter().enumerate() {
-        let name = format!("ant_{:03}.png", i + 1);
-        let path = output.join(&name);
-        crate::features::letterbox(&row.path)?.save(&path)?;
-        row.path = name.into();
-        row.sha256 = digest(&path)?;
-        writer.serialize(row)?;
-    }
-    writer.flush()?;
-    Ok(())
+    in_new_directory(output, || {
+        let mut writer = csv::Writer::from_path(output.join("labels.csv"))?;
+        let mut test: Vec<_> = samples.into_iter().filter(|r| r.split == "test").collect();
+        test.shuffle(&mut StdRng::seed_from_u64(42));
+        for (i, mut row) in test.into_iter().enumerate() {
+            let name = format!("ant_{:03}.png", i + 1);
+            let path = output.join(&name);
+            crate::features::letterbox(&row.path)?.save(&path)?;
+            row.path = name.into();
+            row.sha256 = digest(&path)?;
+            writer.serialize(row)?;
+        }
+        writer.flush()?;
+        Ok(())
+    })
 }

@@ -92,103 +92,104 @@ pub fn train(cache: &Path, output: &Path, config: TrainConfig) -> Result<()> {
             );
         }
     }
-    data::new_directory(output)?;
-    fs::copy(
-        cache.join("encoder.safetensors"),
-        output.join("encoder.safetensors"),
-    )?;
-    fs::write(
-        output.join("config.json"),
-        serde_json::to_vec_pretty(&config)?,
-    )?;
-    let mut rng = StdRng::seed_from_u64(config.seed);
-    let weights: Vec<f32> = (0..classes * DIM)
-        .map(|_| rng.gen_range(-0.01f32..0.01))
-        .collect();
-    let weight = Var::from_vec(weights, (classes, DIM), &Device::Cpu)?;
-    let bias = Var::zeros(classes, DType::F32, &Device::Cpu)?;
-    let head = Linear::new(weight.as_tensor().clone(), Some(bias.as_tensor().clone()));
-    let mut optimizer = candle_nn::AdamW::new(
-        vec![weight.clone(), bias.clone()],
-        ParamsAdamW {
-            lr: config.learning_rate,
-            weight_decay: 1e-4,
-            ..Default::default()
-        },
-    )?;
-    let mut best_f1 = -1.;
-    let mut best_loss = f64::INFINITY;
-    let mut stale = 0;
-    let mut history = Vec::new();
-    for epoch in 1..=config.epochs {
-        indices.shuffle(&mut rng);
-        let mut total_loss = 0.;
-        for chunk in indices.chunks(config.batch) {
-            let (x, labels) = store.batch(chunk)?;
-            let loss = candle_nn::loss::cross_entropy(&head.forward(&x)?, &labels)?;
-            let value = loss.to_scalar::<f32>()? as f64;
-            ensure!(value.is_finite(), "Training diverged; reduce learning rate");
-            total_loss += value * chunk.len() as f64;
-            optimizer.backward_step(&loss)?;
-        }
-        let validation = evaluate_head(&mut store, &head, "val", config.batch)?;
-        eprintln!(
-            "epoch={epoch} train_loss={:.5} val_loss={:.5} macro_f1={:.5}",
-            total_loss / indices.len() as f64,
-            validation.loss,
-            validation.macro_f1
-        );
-        let improved = validation.macro_f1 > best_f1
-            || (validation.macro_f1 == best_f1 && validation.loss < best_loss);
-        if improved {
-            best_f1 = validation.macro_f1;
-            best_loss = validation.loss;
-            stale = 0;
-            let tensors = HashMap::from([
-                ("weight".to_owned(), weight.as_tensor().detach()),
-                ("bias".to_owned(), bias.as_tensor().detach()),
-            ]);
-            candle_core::safetensors::save(&tensors, output.join("head.safetensors"))?;
-            let metadata = ModelMetadata {
-                version: env!("CARGO_PKG_VERSION").into(),
-                architecture: store.metadata.architecture.clone(),
-                preprocessing: PIPELINE.into(),
-                dimension: DIM,
-                image_size: SIZE,
-                encoder_sha256: store.metadata.encoder_sha256.clone(),
-                head_sha256: data::digest(&output.join("head.safetensors"))?,
-                classes: store.metadata.classes.clone(),
-                selected_epoch: epoch,
-                validation: validation.clone(),
-                training: config.clone(),
-            };
-            fs::write(
-                output.join("model.json"),
-                serde_json::to_vec_pretty(&metadata)?,
-            )?;
-        } else {
-            stale += 1;
-        }
-        history.push(Epoch {
-            epoch,
-            train_loss: total_loss / indices.len() as f64,
-            validation,
-        });
-        fs::write(
-            output.join("history.json"),
-            serde_json::to_vec_pretty(&history)?,
+    data::in_new_directory(output, || {
+        fs::copy(
+            cache.join("encoder.safetensors"),
+            output.join("encoder.safetensors"),
         )?;
-        if stale >= config.patience {
-            break;
+        fs::write(
+            output.join("config.json"),
+            serde_json::to_vec_pretty(&config)?,
+        )?;
+        let mut rng = StdRng::seed_from_u64(config.seed);
+        let weights: Vec<f32> = (0..classes * DIM)
+            .map(|_| rng.gen_range(-0.01f32..0.01))
+            .collect();
+        let weight = Var::from_vec(weights, (classes, DIM), &Device::Cpu)?;
+        let bias = Var::zeros(classes, DType::F32, &Device::Cpu)?;
+        let head = Linear::new(weight.as_tensor().clone(), Some(bias.as_tensor().clone()));
+        let mut optimizer = candle_nn::AdamW::new(
+            vec![weight.clone(), bias.clone()],
+            ParamsAdamW {
+                lr: config.learning_rate,
+                weight_decay: 1e-4,
+                ..Default::default()
+            },
+        )?;
+        let mut best_f1 = -1.;
+        let mut best_loss = f64::INFINITY;
+        let mut stale = 0;
+        let mut history = Vec::new();
+        for epoch in 1..=config.epochs {
+            indices.shuffle(&mut rng);
+            let mut total_loss = 0.;
+            for chunk in indices.chunks(config.batch) {
+                let (x, labels) = store.batch(chunk)?;
+                let loss = candle_nn::loss::cross_entropy(&head.forward(&x)?, &labels)?;
+                let value = loss.to_scalar::<f32>()? as f64;
+                ensure!(value.is_finite(), "Training diverged; reduce learning rate");
+                total_loss += value * chunk.len() as f64;
+                optimizer.backward_step(&loss)?;
+            }
+            let validation = evaluate_head(&mut store, &head, "val", config.batch)?;
+            eprintln!(
+                "epoch={epoch} train_loss={:.5} val_loss={:.5} macro_f1={:.5}",
+                total_loss / indices.len() as f64,
+                validation.loss,
+                validation.macro_f1
+            );
+            let improved = validation.macro_f1 > best_f1
+                || (validation.macro_f1 == best_f1 && validation.loss < best_loss);
+            if improved {
+                best_f1 = validation.macro_f1;
+                best_loss = validation.loss;
+                stale = 0;
+                let tensors = HashMap::from([
+                    ("weight".to_owned(), weight.as_tensor().detach()),
+                    ("bias".to_owned(), bias.as_tensor().detach()),
+                ]);
+                candle_core::safetensors::save(&tensors, output.join("head.safetensors"))?;
+                let metadata = ModelMetadata {
+                    version: features::FORMAT_VERSION.into(),
+                    architecture: store.metadata.architecture.clone(),
+                    preprocessing: PIPELINE.into(),
+                    dimension: DIM,
+                    image_size: SIZE,
+                    encoder_sha256: store.metadata.encoder_sha256.clone(),
+                    head_sha256: data::digest(&output.join("head.safetensors"))?,
+                    classes: store.metadata.classes.clone(),
+                    selected_epoch: epoch,
+                    validation: validation.clone(),
+                    training: config.clone(),
+                };
+                fs::write(
+                    output.join("model.json"),
+                    serde_json::to_vec_pretty(&metadata)?,
+                )?;
+            } else {
+                stale += 1;
+            }
+            history.push(Epoch {
+                epoch,
+                train_loss: total_loss / indices.len() as f64,
+                validation,
+            });
+            fs::write(
+                output.join("history.json"),
+                serde_json::to_vec_pretty(&history)?,
+            )?;
+            if stale >= config.patience {
+                break;
+            }
         }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 pub fn load_metadata(path: &Path) -> Result<ModelMetadata> {
     let metadata: ModelMetadata = serde_json::from_slice(&fs::read(path.join("model.json"))?)?;
     ensure!(
-        metadata.version == env!("CARGO_PKG_VERSION")
+        metadata.version == features::FORMAT_VERSION
             && metadata.architecture == "resnet18-imagenet-frozen"
             && metadata.preprocessing == PIPELINE
             && metadata.dimension == DIM

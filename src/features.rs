@@ -10,6 +10,9 @@ use std::path::Path;
 
 pub const DIM: usize = 512;
 pub const SIZE: usize = 512;
+/// Version of the cache and model file format. Change it only when old files can
+/// no longer be read; it is independent of the crate version.
+pub const FORMAT_VERSION: &str = "0.3.0";
 pub const PIPELINE: &str = "rgb-exif-letterbox512-triangle-imagenet-v2";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -141,63 +144,64 @@ pub fn build_cache(
     let encoder_sha256 = data::digest(weights)?;
     let device = device(device_name)?;
     let model = encoder(weights, &device)?;
-    data::new_directory(output)?;
-    let mut rows = Vec::new();
-    for sample in samples {
-        let label = classes
-            .binary_search(&sample.species)
-            .expect("audited class");
-        if augment && sample.split == "train" {
+    data::in_new_directory(output, || {
+        let mut rows = Vec::new();
+        for sample in samples {
+            let label = classes
+                .binary_search(&sample.species)
+                .expect("audited class");
+            if augment && sample.split == "train" {
+                rows.push(FeatureRow {
+                    sample: sample.clone(),
+                    label,
+                    flipped: true,
+                });
+            }
             rows.push(FeatureRow {
-                sample: sample.clone(),
+                sample,
                 label,
-                flipped: true,
+                flipped: false,
             });
         }
-        rows.push(FeatureRow {
-            sample,
-            label,
-            flipped: false,
-        });
-    }
-    let feature_path = output.join("features.bin");
-    let mut file = BufWriter::new(File::create(&feature_path)?);
-    for (i, chunk) in rows.chunks(batch).enumerate() {
-        let inputs: Vec<_> = chunk
-            .iter()
-            .map(|r| (r.sample.path.as_path(), r.flipped))
-            .collect();
-        for feature in extract(&model, &inputs, &device)? {
-            for value in feature {
-                file.write_all(&value.to_le_bytes())?;
+        let feature_path = output.join("features.bin");
+        let mut file = BufWriter::new(File::create(&feature_path)?);
+        for (i, chunk) in rows.chunks(batch).enumerate() {
+            let inputs: Vec<_> = chunk
+                .iter()
+                .map(|r| (r.sample.path.as_path(), r.flipped))
+                .collect();
+            for feature in extract(&model, &inputs, &device)? {
+                for value in feature {
+                    file.write_all(&value.to_le_bytes())?;
+                }
+            }
+            if i % 25 == 0 {
+                eprintln!(
+                    "cached {}/{}",
+                    ((i + 1) * batch).min(rows.len()),
+                    rows.len()
+                );
             }
         }
-        if i % 25 == 0 {
-            eprintln!(
-                "cached {}/{}",
-                ((i + 1) * batch).min(rows.len()),
-                rows.len()
-            );
-        }
-    }
-    file.flush()?;
-    fs::copy(weights, output.join("encoder.safetensors"))?;
-    let metadata = CacheMetadata {
-        version: env!("CARGO_PKG_VERSION").into(),
-        architecture: "resnet18-imagenet-frozen".into(),
-        preprocessing: PIPELINE.into(),
-        dimension: DIM,
-        image_size: SIZE,
-        encoder_sha256,
-        features_sha256: data::digest(&feature_path)?,
-        classes,
-        rows,
-    };
-    fs::write(
-        output.join("cache.json"),
-        serde_json::to_vec_pretty(&metadata)?,
-    )?;
-    Ok(())
+        file.flush()?;
+        fs::copy(weights, output.join("encoder.safetensors"))?;
+        let metadata = CacheMetadata {
+            version: FORMAT_VERSION.into(),
+            architecture: "resnet18-imagenet-frozen".into(),
+            preprocessing: PIPELINE.into(),
+            dimension: DIM,
+            image_size: SIZE,
+            encoder_sha256,
+            features_sha256: data::digest(&feature_path)?,
+            classes,
+            rows,
+        };
+        fs::write(
+            output.join("cache.json"),
+            serde_json::to_vec_pretty(&metadata)?,
+        )?;
+        Ok(())
+    })
 }
 
 pub struct FeatureStore {
@@ -209,7 +213,7 @@ impl FeatureStore {
     pub fn open(path: &Path) -> Result<Self> {
         let metadata: CacheMetadata = serde_json::from_slice(&fs::read(path.join("cache.json"))?)?;
         ensure!(
-            metadata.version == env!("CARGO_PKG_VERSION")
+            metadata.version == FORMAT_VERSION
                 && metadata.architecture == "resnet18-imagenet-frozen"
                 && metadata.preprocessing == PIPELINE
                 && metadata.dimension == DIM

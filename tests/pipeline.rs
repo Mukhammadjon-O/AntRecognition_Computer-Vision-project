@@ -226,6 +226,23 @@ fn ten_class_head_trains_reloads_and_detects_corrupted_cache() {
 }
 
 #[test]
+fn failed_output_is_removed_and_existing_output_is_kept() {
+    let temp = tempfile::tempdir().unwrap();
+    let output = temp.path().join("out");
+    let failed: anyhow::Result<()> = data::in_new_directory(&output, || {
+        fs::write(output.join("partial.bin"), b"half")?;
+        anyhow::bail!("interrupted")
+    });
+    assert!(failed.is_err());
+    assert!(!output.exists());
+
+    fs::create_dir(&output).unwrap();
+    fs::write(output.join("keep.txt"), b"mine").unwrap();
+    assert!(data::in_new_directory(&output, || Ok(())).is_err());
+    assert!(output.join("keep.txt").exists());
+}
+
+#[test]
 #[ignore]
 fn pretrained_encoder_pipeline() {
     let weights = std::env::var("ANT_CV_TEST_ENCODER")

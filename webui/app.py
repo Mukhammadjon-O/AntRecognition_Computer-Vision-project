@@ -7,6 +7,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -212,6 +213,15 @@ def start_train(form):
 
     def work(job):
         target.mkdir(parents=True)
+        try:
+            return train_in(job)
+        except Exception:
+            # Keep a run that already saved a model; remove anything else half-made.
+            if not (target / "model" / "model.json").is_file():
+                shutil.rmtree(target, ignore_errors=True)
+            raise
+
+    def train_in(job):
         base = [program, "--threads", threads]
         manifest = source
         if rows is not None:
