@@ -8,10 +8,13 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
+import time
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -22,10 +25,19 @@ DEFAULT_ENCODER = ROOT / "models" / "first" / "encoder.safetensors"
 IMAGE_TYPES = {".jpg", ".jpeg", ".png", ".webp"}
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}")
 MAX_UPLOAD = 30 * 1024 * 1024
+SAMPLES = ROOT / "test-images"
+CACHED = re.compile(r"cached (\d+)/(\d+)")
+EPOCH = re.compile(r"epoch=(\d+) train_loss=(\S+) val_loss=(\S+) macro_f1=(\S+)")
 
 
 def binary():
     return ROOT / "target" / "release" / ("ant-cv.exe" if os.name == "nt" else "ant-cv")
+
+
+def outdated():
+    """True if the Rust source changed after the program was built."""
+    built = binary().stat().st_mtime
+    return any(p.stat().st_mtime > built for p in (ROOT / "src").glob("*.rs"))
 
 
 def scan_folder(folder):
@@ -45,6 +57,8 @@ def scan_folder(folder):
                 continue
             photos = sorted(entry.rglob("*")) if entry.is_dir() else [entry]
             for photo in photos:
+                if photo.name.startswith("."):
+                    continue
                 if photo.is_file() and photo.suffix.lower() in IMAGE_TYPES:
                     rows.append(
                         {
@@ -57,21 +71,72 @@ def scan_folder(folder):
     for row in rows:
         counts.setdefault(row["species"], set()).add(row["specimen_id"])
     if len(counts) < 2:
-        raise ValueError("Need at least two species folders that contain images")
+        raise ValueError(
+            "Need at least two species folders that contain JPEG, PNG or WebP photos, "
+            "for example ants/Lasius_niger/photo.jpg"
+        )
     small = [name for name, ids in counts.items() if len(ids) < 3]
     if small:
         raise ValueError("Each species needs at least 3 specimens. Too few: " + ", ".join(small))
     return rows
 
 
-def has_splits(manifest):
+def read_manifest(manifest):
     with open(manifest, newline="", encoding="utf-8-sig") as handle:
-        rows = list(csv.DictReader(handle))
-    return bool(rows) and all((row.get("split") or "").strip() for row in rows)
+        reader = csv.DictReader(handle)
+        missing = {"path", "species", "specimen_id"} - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError("The CSV has no column named: " + ", ".join(sorted(missing)))
+        rows = list(reader)
+    if not rows:
+        raise ValueError("The CSV has no photos")
+    return rows
+
+
+def has_splits(rows):
+    filled = sum(bool((row.get("split") or "").strip()) for row in rows)
+    if 0 < filled < len(rows):
+        raise ValueError("Fill in the split column for every photo, or leave it empty for all")
+    return filled > 0
+
+
+def read_source(text):
+    """Return the folder or CSV the user typed in, and its rows."""
+    # Windows "Copy as path" puts quotes around the path.
+    text = (text or "").strip().strip('"')
+    source = Path(text).expanduser()
+    if not text or not source.exists():
+        raise ValueError("Enter a photo folder or a manifest CSV that exists")
+    source = source.resolve()
+    return source, scan_folder(source) if source.is_dir() else read_manifest(source)
+
+
+def summary(form):
+    """Count photos and specimens per species, without starting anything."""
+    source, rows = read_source(form.get("data"))
+    species = {}
+    for row in rows:
+        entry = species.setdefault(row["species"], [0, set()])
+        entry[0] += 1
+        entry[1].add(row["specimen_id"])
+    skipped = {}
+    if source.is_dir():
+        for path in source.rglob("*"):
+            kind = path.suffix.lower()
+            if path.is_file() and not path.name.startswith(".") and kind not in IMAGE_TYPES:
+                skipped[kind or "no extension"] = skipped.get(kind or "no extension", 0) + 1
+    return {
+        "species": [[name, photos, len(ids)] for name, (photos, ids) in sorted(species.items())],
+        "skipped": skipped,
+        "has_splits": has_splits(rows),
+    }
 
 
 def number(form, key, default, kind, low, high):
-    value = kind(form.get(key) or default)
+    try:
+        value = kind(form.get(key) or default)
+    except ValueError:
+        raise ValueError(f"{key} must be a number" if kind is float else f"{key} must be a whole number")
     if not low <= value <= high:
         raise ValueError(f"{key} must be between {low} and {high}")
     return value
@@ -90,6 +155,13 @@ def run_dir(name):
     return RUNS / name
 
 
+def next_run_name():
+    number = 1
+    while (RUNS / f"run-{number}").exists():
+        number += 1
+    return f"run-{number}"
+
+
 def model_dirs():
     found = [ROOT / "models" / "first"]
     if RUNS.is_dir():
@@ -103,6 +175,36 @@ def model_path(name):
     return ROOT / name
 
 
+def model_info(name):
+    data = json.loads((ROOT / name / "model.json").read_text(encoding="utf-8"))
+    return {
+        "name": name,
+        "classes": data["classes"],
+        "validation": {k: data["validation"][k] for k in ("samples", "accuracy")},
+        "ready": (ROOT / name / "encoder.safetensors").is_file(),
+    }
+
+
+def list_models():
+    models = []
+    for name in model_dirs():
+        try:
+            models.append(model_info(name))
+        except (OSError, ValueError, KeyError):
+            pass  # A run that is being written or was damaged by hand.
+    return models
+
+
+def list_samples():
+    """Held-out test photos the user can try, with the credit their licence requires."""
+    with open(SAMPLES / "labels.csv", newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    return [
+        {"file": r["path"], "species": r["species"], "credit": r["credit"], "page": r["specimen_url"]}
+        for r in rows
+    ]
+
+
 class Job:
     """Runs one command sequence at a time and keeps its log."""
 
@@ -112,22 +214,30 @@ class Job:
         self.title = ""
         self.log = []
         self.result = None
+        self.error = None
         self.process = None
+        self.thread = None
         self.cancelled = False
+        self.stage = ""
+        self.done = self.total = 0
+        self.epochs = []
 
     def start(self, title, work):
         with self.lock:
             if self.running:
                 raise ValueError("Another job is still running")
             self.running, self.title, self.log = True, title, []
-            self.result, self.cancelled = None, False
-        threading.Thread(target=self._run, args=(work,), daemon=True).start()
+            self.result, self.error, self.cancelled = None, None, False
+            self.stage, self.done, self.total, self.epochs = "", 0, 0, []
+            self.thread = threading.Thread(target=self._run, args=(work,), daemon=True)
+            self.thread.start()
 
     def _run(self, work):
         try:
             self.result = work(self)
             self.write("Finished.")
-        except Exception as error:  # shown to the user in the log
+        except Exception as error:  # shown to the user in the page
+            self.error = str(error)
             self.write(f"FAILED: {error}")
         finally:
             self.running = False
@@ -135,37 +245,72 @@ class Job:
     def write(self, line):
         self.log.append(line)
         del self.log[:-500]
+        cached, epoch = CACHED.search(line), EPOCH.search(line)
+        if cached:
+            self.done, self.total = int(cached[1]), int(cached[2])
+        elif epoch:
+            self.done = int(epoch[1])
+            self.epochs.append([self.done] + [float(epoch[i]) for i in (2, 3, 4)])
 
-    def command(self, args, capture=False):
+    def step(self, stage, args, capture=False, total=0):
         """Run a program. Progress goes to the log; stdout is returned if capture."""
-        if self.cancelled:
-            raise RuntimeError("Cancelled")
+        self.stage, self.done, self.total = stage, 0, total
         self.write("$ " + " ".join(str(a) for a in args))
+        began = time.monotonic()
+        # A separate process group lets cancel() also stop compilers started by cargo.
+        group = (
+            {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+            if os.name == "nt"
+            else {"start_new_session": True}
+        )
         with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as out:
-            self.process = subprocess.Popen(
-                [str(a) for a in args],
-                cwd=ROOT,
-                stdout=out if capture else subprocess.PIPE,
-                stderr=subprocess.PIPE if capture else subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            stream = self.process.stderr if capture else self.process.stdout
-            for line in stream:
-                self.write(line.rstrip())
+            with self.lock:
+                if self.cancelled:
+                    raise RuntimeError("Cancelled")
+                self.process = subprocess.Popen(
+                    [str(a) for a in args],
+                    cwd=ROOT,
+                    stdin=subprocess.DEVNULL,
+                    stdout=out if capture else subprocess.PIPE,
+                    stderr=subprocess.PIPE if capture else subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    **group,
+                )
+            last = ""
+            with self.process.stderr if capture else self.process.stdout as stream:
+                for line in stream:
+                    last = line.strip() or last
+                    self.write(line.rstrip())
             code = self.process.wait()
             if self.cancelled:
                 raise RuntimeError("Cancelled")
             if code:
-                raise RuntimeError(f"Command exited with code {code}")
+                raise RuntimeError(f"{stage} failed. {last}")
+            self.write(f"{stage}: {time.monotonic() - began:.1f} s")
             out.seek(0)
             return out.read() if capture else ""
 
     def cancel(self):
-        self.cancelled = True
-        if self.process and self.process.poll() is None:
-            self.process.kill()
+        with self.lock:
+            self.cancelled = True
+            process = self.process
+        if not self.running or process is None or process.poll() is not None:
+            return
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+        else:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+    def stop(self):
+        """Cancel and wait, so an unfinished run folder is cleaned up before exit."""
+        if self.running:
+            self.cancel()
+            self.thread.join(15)
 
 
 JOB = Job()
@@ -173,20 +318,30 @@ JOB = Job()
 
 def need_binary():
     if not binary().is_file():
-        raise ValueError("Build the program first (step 1)")
+        raise ValueError("The program is not built yet. Use the Set up button first.")
     return binary()
 
 
-def start_build(form):
-    args = ["cargo", "build", "--release", "--locked"]
+def find_cargo():
+    # A terminal opened before Rust was installed does not have cargo on its PATH.
+    home = Path.home() / ".cargo" / "bin" / ("cargo.exe" if os.name == "nt" else "cargo")
+    cargo = shutil.which("cargo") or (str(home) if home.is_file() else None)
+    if not cargo:
+        raise ValueError("Rust is not installed. Install it from https://rustup.rs, then try again.")
+    return cargo
+
+
+def start_setup(form):
+    """Build the program, then download the encoder if it is missing."""
+    build = [find_cargo(), "build", "--release", "--locked"]
     if form.get("cuda"):
-        args += ["--features", "cuda"]
-    JOB.start("Build", lambda job: job.command(args) and None)
+        build += ["--features", "cuda"]
 
+    def work(job):
+        job.step("Building the program", build)
+        job.step("Downloading the encoder", [binary(), "setup"])
 
-def start_setup(_form):
-    program = need_binary()
-    JOB.start("Download encoder", lambda job: job.command([program, "setup"]) and None)
+    JOB.start("Set up", work)
 
 
 def start_train(form):
@@ -196,12 +351,9 @@ def start_train(form):
         raise ValueError("That run name is already used. Choose a new one.")
     encoder = Path(form.get("encoder") or DEFAULT_ENCODER).expanduser().resolve()
     if not encoder.is_file():
-        raise ValueError(f"Encoder weights not found: {encoder} (step 2)")
-    source = Path(form.get("data", "").strip()).expanduser()
-    if not form.get("data", "").strip() or not source.exists():
-        raise ValueError("Enter an image folder or a manifest CSV that exists")
-    source = source.resolve()
-    rows = scan_folder(source) if source.is_dir() else None
+        raise ValueError(f"Encoder weights not found: {encoder}. Use the Set up button first.")
+    source, rows = read_source(form.get("data"))
+    split_already = has_splits(rows)
     device = device_of(form)
     threads = number(form, "threads", 4, int, 1, 64)
     encoder_batch = number(form, "encoder_batch", 2, int, 1, 8)
@@ -224,35 +376,51 @@ def start_train(form):
     def train_in(job):
         base = [program, "--threads", threads]
         manifest = source
-        if rows is not None:
+        if source.is_dir():
             raw = target / "raw.csv"
             with open(raw, "w", newline="", encoding="utf-8") as handle:
                 writer = csv.DictWriter(handle, ["path", "species", "specimen_id"])
                 writer.writeheader()
                 writer.writerows(rows)
-            job.write(f"Found {len(rows)} images in {source}")
+            job.write(f"Found {len(rows)} photos in {source}")
             manifest = raw
-        if not has_splits(manifest):
+        if not split_already:
             split = target / "manifest.csv"
-            job.command(base + ["prepare", "--input", manifest, "--output", split, "--seed", seed])
+            job.step(
+                "Checking and splitting the photos",
+                base + ["prepare", "--input", manifest, "--output", split, "--seed", seed],
+            )
             manifest = split
         cache, model = target / "cache", target / "model"
-        job.command(
+        job.step(
+            "Reading the photos",
             base
             + ["cache", "--manifest", manifest, "--weights", encoder, "--output", cache]
-            + ["--device", device, "--batch", encoder_batch]
+            + ["--device", device, "--batch", encoder_batch],
         )
-        job.command(
+        job.step(
+            "Training",
             base
             + ["train", "--cache", cache, "--output", model, "--epochs", epochs]
-            + ["--patience", patience, "--learning-rate", rate, "--batch", batch, "--seed", seed]
+            + ["--patience", patience, "--learning-rate", rate, "--batch", batch, "--seed", seed],
+            total=epochs,
         )
         metrics = json.loads(
-            job.command(base + ["evaluate", "--cache", cache, "--model", model], capture=True)
+            job.step(
+                "Testing",
+                base + ["evaluate", "--cache", cache, "--model", model],
+                capture=True,
+            )
         )
         (target / "test_metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
-        classes = json.loads((model / "model.json").read_text(encoding="utf-8"))["classes"]
-        return {"type": "training", "classes": classes, "metrics": metrics}
+        trained = json.loads((model / "model.json").read_text(encoding="utf-8"))
+        return {
+            "model": model.relative_to(ROOT).as_posix(),
+            "classes": trained["classes"],
+            "epoch": trained["selected_epoch"],
+            "validation": trained["validation"],
+            "test": metrics,
+        }
 
     JOB.start(f"Training {target.name}", work)
 
@@ -260,12 +428,15 @@ def start_train(form):
 def predict(model, device, threshold, data, suffix):
     program = need_binary()
     folder = model_path(model)
+    if not (folder / "encoder.safetensors").is_file():
+        raise ValueError("The encoder is not downloaded yet. Use the Set up button first.")
     with tempfile.TemporaryDirectory() as temp:
         image = Path(temp) / f"upload{suffix}"
         image.write_bytes(data)
         done = subprocess.run(
             [str(program), "predict", "--model", str(folder), "--image", str(image)]
-            + ["--device", device, "--threshold", str(threshold)],
+            + ["--device", device, "--threshold", str(threshold)]
+            + ["--top-k", "10"],
             cwd=ROOT,
             capture_output=True,
             text=True,
@@ -288,13 +459,20 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
 
-    def reply(self, status, body, kind="application/json"):
+    def reply(self, status, body, kind="application/json", nonce=None):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if nonce:
+            self.send_header(
+                "Content-Security-Policy",
+                f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
+                "img-src 'self' blob:; connect-src 'self'; base-uri 'none'; "
+                "form-action 'none'; frame-ancestors 'none'",
+            )
         self.end_headers()
         self.wfile.write(data)
 
@@ -304,18 +482,36 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/":
             page = (Path(__file__).parent / "index.html").read_text(encoding="utf-8")
-            return self.reply(200, page.replace("__TOKEN__", self.token).encode(), "text/html; charset=utf-8")
+            nonce = secrets.token_urlsafe(16)
+            page = page.replace("__TOKEN__", self.token).replace("__NONCE__", nonce)
+            return self.reply(200, page.encode(), "text/html; charset=utf-8", nonce)
+        if path == "/samples":
+            return self.reply(200, list_samples())
+        if path.startswith("/samples/"):
+            name = path[len("/samples/") :]
+            if name in {sample["file"] for sample in list_samples()}:
+                return self.reply(200, (SAMPLES / name).read_bytes(), "image/png")
         if path == "/status":
+            built = binary().is_file()
             return self.reply(
                 200,
                 {
-                    "built": binary().is_file(),
+                    "built": built,
+                    "outdated": built and outdated(),
                     "encoder": DEFAULT_ENCODER.is_file(),
-                    "models": model_dirs(),
-                    "running": JOB.running,
-                    "title": JOB.title,
-                    "log": "\n".join(JOB.log),
-                    "result": JOB.result,
+                    "models": list_models(),
+                    "next_run": next_run_name(),
+                    "job": {
+                        "running": JOB.running,
+                        "title": JOB.title,
+                        "stage": JOB.stage,
+                        "done": JOB.done,
+                        "total": JOB.total,
+                        "epochs": list(JOB.epochs),
+                        "log": "\n".join(list(JOB.log)),
+                        "error": JOB.error,
+                        "result": JOB.result,
+                    },
                 },
             )
         self.reply(404, {"error": "Not found"})
@@ -329,7 +525,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length") or 0)
             if not 0 <= length <= MAX_UPLOAD:
-                raise ValueError("Upload is too large")
+                raise ValueError("The photo is larger than 30 MB")
             body = self.rfile.read(length)
             if url.path == "/predict":
                 query = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -340,7 +536,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(
                     200, predict(query.get("model"), device_of(query), threshold, body, suffix)
                 )
-            actions = {"/build": start_build, "/setup": start_setup, "/train": start_train}
+            actions = {"/setup": start_setup, "/train": start_train}
+            if url.path == "/check":
+                return self.reply(200, summary(json.loads(body or b"{}")))
             if url.path == "/cancel":
                 JOB.cancel()
             elif url.path in actions:
@@ -352,17 +550,37 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": str(error)})
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # On Windows this option would let two copies share one port.
+    allow_reuse_address = os.name != "nt"
+
+
+def interrupt(*_):
+    raise KeyboardInterrupt
+
+
 def main():
     parser = argparse.ArgumentParser(description="Local web interface for ant-cv")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
     args = parser.parse_args()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"Open http://127.0.0.1:{args.port} in your browser. Press Ctrl+C to stop.")
+    try:
+        server = Server(("127.0.0.1", args.port), Handler)
+    except OSError as error:
+        sys.exit(f"Cannot use port {args.port}: {error}. Try --port {args.port + 1}")
+    address = f"http://127.0.0.1:{args.port}"
+    print(f"Open {address} in your browser. Press Ctrl+C to stop.", flush=True)
+    # Closing the terminal should also stop a running job and clean up after it.
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), interrupt)
+    if not args.no_browser:
+        threading.Thread(target=webbrowser.open, args=(address,), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        JOB.cancel()
-        sys.exit(0)
+        JOB.stop()
 
 
 if __name__ == "__main__":

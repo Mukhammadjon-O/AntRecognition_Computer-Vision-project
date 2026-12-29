@@ -4,8 +4,13 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "ant-cv", version)]
+#[command(
+    name = "ant-cv",
+    version,
+    about = "Train and run an ant species classifier"
+)]
 struct Args {
+    /// CPU threads to use, from 1 to 64.
     #[arg(long, global = true, default_value_t = 4)]
     threads: usize,
     #[command(subcommand)]
@@ -16,12 +21,16 @@ struct Args {
 enum Command {
     /// Fetch and verify the first model encoder, optionally also the training images.
     Setup {
+        /// Also download the 300 original photos of the first model.
         #[arg(long)]
         training: bool,
     },
+    /// Check a CSV of photos and split its specimens into train, val and test.
     Prepare {
+        /// CSV with the columns path, species and specimen_id.
         #[arg(long)]
         input: PathBuf,
+        /// New CSV to write.
         #[arg(long)]
         output: PathBuf,
         #[arg(long, default_value_t = 42)]
@@ -43,23 +52,31 @@ enum Command {
         #[arg(long, default_value = "cpu", value_parser = ["cpu", "cuda"])]
         device: String,
     },
+    /// Run every photo through the frozen encoder and save the features.
     Cache {
+        /// CSV with a split column, as written by prepare.
         #[arg(long)]
         manifest: PathBuf,
+        /// ResNet-18 encoder in safetensors format.
         #[arg(long)]
         weights: PathBuf,
+        /// New folder for the features.
         #[arg(long)]
         output: PathBuf,
+        /// Photos per encoder pass, from 1 to 8.
         #[arg(long, default_value_t = 2)]
         batch: usize,
         #[arg(long, default_value = "cpu", value_parser = ["cpu", "cuda"])]
         device: String,
+        /// Do not add a mirrored copy of each training photo.
         #[arg(long)]
         no_augment: bool,
     },
+    /// Train the linear classifier on saved features.
     Train {
         #[arg(long)]
         cache: PathBuf,
+        /// New folder for the model.
         #[arg(long)]
         output: PathBuf,
         #[arg(long, default_value_t = 40)]
@@ -68,11 +85,13 @@ enum Command {
         batch: usize,
         #[arg(long, default_value_t = 0.001)]
         learning_rate: f64,
+        /// Stop after this many epochs without a better validation result.
         #[arg(long, default_value_t = 7)]
         patience: usize,
         #[arg(long, default_value_t = 42)]
         seed: u64,
     },
+    /// Score a model on the val or test part of a feature cache.
     Evaluate {
         #[arg(long)]
         cache: PathBuf,
@@ -83,6 +102,7 @@ enum Command {
         #[arg(long, default_value_t = 32)]
         batch: usize,
     },
+    /// Name the species in one photo.
     Predict {
         #[arg(long)]
         model: PathBuf,
@@ -92,6 +112,7 @@ enum Command {
         device: String,
         #[arg(long, default_value_t = 5)]
         top_k: usize,
+        /// Lowest score, from 0 to 1, that counts as an answer.
         #[arg(long, default_value_t = 0.6)]
         threshold: f32,
     },

@@ -95,7 +95,7 @@ pub fn device(name: &str) -> Result<Device> {
                 Device::new_cuda(0).context("CUDA initialization failed; verify driver and toolkit")
             }
             #[cfg(not(feature = "cuda"))]
-            anyhow::bail!("Build with --features cuda to use the RTX 2050")
+            anyhow::bail!("This build has no GPU support; rebuild with --features cuda")
         }
         _ => anyhow::bail!("Device must be cpu or cuda"),
     }
@@ -175,7 +175,7 @@ pub fn build_cache(
                     file.write_all(&value.to_le_bytes())?;
                 }
             }
-            if i % 25 == 0 {
+            if i % 5 == 0 || (i + 1) * batch >= rows.len() {
                 eprintln!(
                     "cached {}/{}",
                     ((i + 1) * batch).min(rows.len()),

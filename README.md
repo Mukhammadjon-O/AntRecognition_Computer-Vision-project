@@ -70,13 +70,15 @@ cd AntRecognition_Computer-Vision-project
 python webui/app.py
 ```
 
-Then open the address it prints. See [setup](docs/setup.md) for the command line, Windows, Linux and NVIDIA GPU builds, and [training](docs/training.md) to reproduce the model or train your own.
+The page opens in your browser. Press **Set up** once to build the program and download the pretrained encoder (about 45 MB). Then choose a photo of your own or one of the 50 test photos. The same page can train a new model from a folder of photos.
+
+See [setup](docs/setup.md) for the command line, Windows, Linux and NVIDIA GPU builds, and [training](docs/training.md) to reproduce the model or train your own.
 
 ## AI assistance
 
 **GPT-6.2 Astra and GPT-6.3 Astra (OpenAI)** wrote the Rust code and trained the model in `models/first/`.
 
-**Claude (Anthropic)** reviewed the project, translated the documentation from Russian to English, built the web interface in `webui/`, fixed two bugs (model files being tied to the program version, and unfinished output folders being left behind) and drafted this README and the files in `docs/`.
+**Claude (Anthropic)** reviewed the project, translated the documentation from Russian to English, built the web interface in `webui/`, fixed bugs in the Rust code and the interface and drafted this README and the files in `docs/`.
 
 **My own work:** I chose the species and photos and split them into training, validation and test sets. I have not trained the model myself yet; I will do that.
 

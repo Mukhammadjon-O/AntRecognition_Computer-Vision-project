@@ -70,6 +70,8 @@ Replace `--device cuda` with `--device cpu` for a CPU build. If you have already
 
 Exact duplicate files and decoded pixels are rejected. Resized, cropped and other near-duplicate shots are not detected: link them by specimen or session ID and check by hand.
 
+The commands here and below are for PowerShell. On Linux, use `./target/release/ant-cv` instead of `.\target\release\ant-cv.exe` and `mkdir -p runs` to create the folder.
+
 ## Training and evaluation
 
 ```powershell
