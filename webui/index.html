@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AntRecognition</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 760px; margin: 0 auto; padding: 24px 16px; }
+  h1 { margin: 0; }
+  section { border: 1px solid #8886; border-radius: 10px; padding: 16px; margin-top: 16px; }
+  h2 { font-size: 17px; margin: 0 0 8px; }
+  label { display: block; margin: 8px 0; }
+  input[type=text], input[type=number], select { font: inherit; padding: 6px; width: 100%; box-sizing: border-box; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
+  button { font: inherit; padding: 7px 14px; margin-top: 8px; cursor: pointer; }
+  pre { background: #8882; padding: 10px; border-radius: 6px; max-height: 260px; overflow: auto; white-space: pre-wrap; }
+  table { border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  td, th { border: 1px solid #8886; padding: 3px 8px; text-align: left; }
+  .hint { opacity: .7; font-size: 13px; }
+  #error { color: #d33; font-weight: 600; position: sticky; top: 0; }
+</style>
+</head>
+<body>
+<h1>AntRecognition</h1>
+<p class="hint">Train and test an ant species classifier on this computer. Nothing is uploaded anywhere.</p>
+<p id="error" role="alert"></p>
+
+<section>
+  <h2>1. Build the program</h2>
+  <p id="built" class="hint"></p>
+  <label><input type="checkbox" id="cuda"> Build with NVIDIA GPU support (needs the CUDA Toolkit)</label>
+  <button data-job="/build">Build</button>
+</section>
+
+<section>
+  <h2>2. Download the pretrained encoder</h2>
+  <p id="encoderState" class="hint"></p>
+  <button data-job="/setup">Download (about 45 MB, once)</button>
+</section>
+
+<section>
+  <h2>3. Train a model</h2>
+  <form id="train">
+    <label>Image folder or manifest CSV (full path)
+      <input type="text" name="data" required placeholder="C:\Photos\ants  or  /home/me/ants">
+    </label>
+    <p class="hint">Folder layout: <code>ants/Lasius_niger/photo.jpg</code>. Put several photos of the same
+      ant in one subfolder (<code>ants/Lasius_niger/ant01/…</code>) so they are not split between training and testing.
+      At least 2 species and 3 different ants per species.</p>
+    <label>Name for this run <input type="text" name="name" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,60}" value="run-1"></label>
+    <div class="grid">
+      <label>Device <select name="device"><option value="cpu">CPU</option><option value="cuda">NVIDIA GPU</option></select></label>
+      <label>Max epochs <input type="number" name="epochs" value="40" min="1"></label>
+      <label>Early-stop patience <input type="number" name="patience" value="7" min="1"></label>
+      <label>Learning rate <input type="number" name="learning_rate" value="0.001" step="any"></label>
+      <label>Image batch (1–8) <input type="number" name="encoder_batch" value="2" min="1" max="8"></label>
+      <label>Training batch <input type="number" name="batch" value="32" min="1"></label>
+      <label>CPU threads <input type="number" name="threads" value="4" min="1" max="64"></label>
+      <label>Random seed <input type="number" name="seed" value="42" min="0"></label>
+    </div>
+    <p class="hint">Images are resized to 512 × 512. If the GPU runs out of memory, set image batch to 1.</p>
+    <button type="submit">Start training</button>
+  </form>
+</section>
+
+<section>
+  <h2>Progress <span id="title" class="hint"></span></h2>
+  <pre id="log">No job yet.</pre>
+  <button id="cancel" disabled>Cancel</button>
+  <div id="result"></div>
+</section>
+
+<section>
+  <h2>4. Identify an ant</h2>
+  <form id="predict">
+    <div class="grid">
+      <label>Model <select id="model"></select></label>
+      <label>Device <select id="pdevice"><option value="cpu">CPU</option><option value="cuda">NVIDIA GPU</option></select></label>
+      <label>Accept threshold <input type="number" id="threshold" value="0.6" min="0" max="1" step="0.05"></label>
+    </div>
+    <label>Photo <input type="file" id="photo" accept=".jpg,.jpeg,.png,.webp" required></label>
+    <img id="preview" alt="" style="max-width:100%;max-height:260px">
+    <div><button type="submit">Identify</button></div>
+  </form>
+  <div id="answer"></div>
+</section>
+
+<script>
+const token = "__TOKEN__";
+const $ = id => document.getElementById(id);
+
+async function post(path, body) {
+  $("error").textContent = "";
+  const response = await fetch(path, {method: "POST", headers: {"X-Token": token}, body});
+  const data = await response.json();
+  if (!response.ok) { $("error").textContent = data.error; return null; }
+  return data;
+}
+
+function table(rows) {
+  const t = document.createElement("table");
+  rows.forEach((row, i) => {
+    const tr = t.insertRow();
+    row.forEach(value => {
+      const cell = document.createElement(i ? "td" : "th");
+      cell.textContent = value;
+      tr.appendChild(cell);
+    });
+  });
+  return t;
+}
+
+const percent = x => (100 * x).toFixed(1) + "%";
+
+async function refresh() {
+  try {
+    const s = await (await fetch("/status")).json();
+    $("built").textContent = s.built ? "Built and ready." : "Not built yet. Requires Rust (rustup.rs).";
+    $("encoderState").textContent = s.encoder ? "Encoder is present." : "Not downloaded yet.";
+    $("title").textContent = s.title ? `– ${s.title}${s.running ? " (running)" : ""}` : "";
+    if (s.log) {
+      const log = $("log");
+      const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
+      log.textContent = s.log;
+      if (atEnd) log.scrollTop = log.scrollHeight;
+    }
+    $("cancel").disabled = !s.running;
+    const select = $("model");
+    if (select.dataset.list !== s.models.join()) {
+      const chosen = select.value;
+      select.dataset.list = s.models.join();
+      select.replaceChildren(...s.models.map(m => new Option(m, m)));
+      if (s.models.includes(chosen)) select.value = chosen;
+    }
+    $("result").replaceChildren();
+    if (s.result && s.result.type === "training") {
+      const m = s.result.metrics;
+      const p = document.createElement("p");
+      p.textContent = `Test set: ${m.samples} images, accuracy ${percent(m.accuracy)}, macro-F1 ${m.macro_f1.toFixed(3)}`;
+      $("result").append(p, table([["Species", "F1"],
+        ...s.result.classes.map((c, i) => [c, m.per_class_f1[i].toFixed(3)])]));
+    }
+  } catch (e) {
+    $("error").textContent = "The server is not responding. Is webui/app.py still running?";
+  }
+  setTimeout(refresh, 1500);
+}
+
+document.querySelectorAll("[data-job]").forEach(button => button.onclick = () =>
+  post(button.dataset.job, JSON.stringify({cuda: $("cuda").checked})));
+$("cancel").onclick = () => post("/cancel");
+$("train").onsubmit = event => {
+  event.preventDefault();
+  post("/train", JSON.stringify(Object.fromEntries(new FormData(event.target))));
+};
+$("photo").onchange = () => {
+  const file = $("photo").files[0];
+  if (file) $("preview").src = URL.createObjectURL(file);
+  $("answer").replaceChildren();
+};
+$("predict").onsubmit = async event => {
+  event.preventDefault();
+  const file = $("photo").files[0];
+  const query = new URLSearchParams({file: file.name, model: $("model").value,
+    device: $("pdevice").value, threshold: $("threshold").value});
+  $("answer").textContent = "Working…";
+  const result = await post("/predict?" + query, file);
+  $("answer").replaceChildren();
+  if (!result) return;
+  const p = document.createElement("p");
+  p.textContent = result.accepted
+    ? `${result.scientific_name} (score ${percent(result.score)})`
+    : `Not sure: the best score ${percent(result.score)} is below the threshold.`;
+  $("answer").append(p, table([["Candidate", "Score"],
+    ...result.candidates.map(c => [c.scientific_name, percent(c.score)])]));
+};
+refresh();
+</script>
+</body>
+</html>
