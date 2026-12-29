@@ -1,14 +1,38 @@
-# AntRecognition v0.3 — Rust
+# AntRecognition v0.3 (Rust)
 
-Классификатор видов муравьёв для Ryzen 5 7535HS, 8 ГБ RAM и RTX 2050 4 ГБ VRAM. Весь исполняемый алгоритм, подготовка данных, обучение, оценка и предсказание написаны на Rust. Python и LibTorch не требуются.
+An ant species classifier for a laptop with a Ryzen 5 7535HS, 8 GB of RAM and an RTX 2050 with 4 GB of VRAM. Data preparation, training, evaluation and prediction are all written in Rust. PyTorch and LibTorch are not required. A small optional web interface is written in Python.
 
-Первая обученная модель распознаёт **10 видов** по боковым макрофотографиям отдельных музейных экземпляров. В [models/first](models/first) лежат обученная голова, конфигурация, история обучения и результаты. В [test-images](test-images) лежат 50 тестовых PNG по 512 × 512 и [ключ с ответами](test-images/labels.csv). На полевых снимках, других ракурсах и видах за пределами этих десяти качество не измерялось.
+The first trained model recognises **10 species** from side-view macro photos of single museum specimens. [models/first](models/first) holds the trained head, its configuration, the training history and the results. [test-images](test-images) holds 50 test PNGs at 512 × 512 and an [answer key](test-images/labels.csv). Quality has not been measured on field photos, other viewing angles or species outside these ten.
 
-**Проверка по сохранённым PNG** — 48 из 50 верных ответов (96%), macro-F1 0,960. На каждый вид приходится пять тестовых снимков. В [описании модели](models/first/README.md) доступны результаты по видам и обе ошибки. Для каждого рода выбран только один вид.
+**Result on the saved test PNGs:** 48 of 50 correct (96%), macro-F1 0.960, with five test images per species. The [model description](models/first/README.md) lists the results per species and both errors. Each genus is represented by only one species. Scale bars, mounts and backgrounds in the photos may influence predictions.
 
-## Быстрый старт
+## Web interface
 
-Потребуются Rust stable, системный линковщик и curl. Команды одинаковы в PowerShell и Linux. Запускай из корневой папки проекта.
+Requires Rust, Python 3.8 or newer and curl. No Python packages are needed. From the project root:
+
+```sh
+python webui/app.py
+```
+
+Use `python3` on Linux. Then open <http://127.0.0.1:8765>. The page lets you build the program, download the encoder, train a model from a folder of photos, follow the training log, see test results and identify an ant from a photo. It accepts connections from your own computer only.
+
+For training, arrange photos by species:
+
+```text
+ants/
+  Lasius_niger/
+    photo1.jpg          one photo = one specimen
+    ant02/side.jpg      photos in one subfolder = the same specimen
+    ant02/head.jpg
+  Formica_rufa/
+    ...
+```
+
+At least two species and three specimens per species are required. Results are saved under `runs/<name>/`.
+
+## Command line quick start
+
+You need Rust stable, a system linker and curl. The commands are the same in PowerShell and Linux. Run them from the project root.
 
 ```sh
 cargo build --release --locked
@@ -17,13 +41,13 @@ cargo run --release --locked -- predict --model models/first --image test-images
 cargo run --release --locked -- test --model models/first --images test-images
 ```
 
-Команда `setup` один раз скачивает зафиксированную версию ResNet-18 в `models/first/encoder.safetensors` и проверяет SHA-256. При повторном запуске она проверяет уже скачанный файл. После этого распознавание работает офлайн. При переносе готовой модели скопируй всю папку вместе с encoder. Кеши и модели версии 0.2 с входом 224 × 224 несовместимы с версией 0.3.
+`setup` downloads a pinned version of ResNet-18 to `models/first/encoder.safetensors` once and checks its SHA-256. Running it again verifies the existing file. After that, recognition works offline. To move the model elsewhere, copy the whole folder including the encoder. Caches and models from version 0.2, which used 224 × 224 input, are not compatible with version 0.3.
 
-Команда `test` использует файлы из `labels.csv`, сверяет хеши и выводит метрики и предсказание для каждого файла. Итог считается по первому кандидату независимо от порога принятия. Для своей фотографии передай путь через `predict --image`. Пример работы с порогом приведён ниже.
+`test` reads the files listed in `labels.csv`, checks their hashes and prints the metrics and a prediction for each file. The score counts the top candidate regardless of the acceptance threshold. For your own photo, pass its path to `predict --image`.
 
-## Как повторить обучение первой модели
+## Reproducing the first model
 
-[Зафиксированное разделение](data/first.csv) содержит по 30 независимых экземпляров каждого вида. Из них 20 использованы для обучения, 5 для выбора эпохи, 5 для теста. В набор вошли фотографии [AntWeb](https://doi.org/10.15468/wqmjjt). Источник каждой фотографии, автор и лицензия указаны в CSV. Во время обучения добавляются отражения только для train.
+The [fixed split](data/first.csv) has 30 independent specimens per species: 20 for training, 5 for choosing the epoch and 5 for testing. The photos come from [AntWeb](https://doi.org/10.15468/wqmjjt). The CSV gives the source, author and licence of every photo. Horizontal flips are added to the training set only.
 
 ```sh
 cargo run --release --locked -- setup --training
@@ -33,60 +57,60 @@ cargo run --release --locked -- evaluate --cache cache-first --model runs-first 
 cargo run --release --locked -- export-test --manifest data/first.csv --output test-copy
 ```
 
-Флаг `--training` скачивает 300 исходных JPEG в `data/originals` и сверяет контрольные суммы. Если исходник на сервере изменился, загрузка остановится с ошибкой. Каталоги вывода должны быть новыми. `export-test` берёт только строки test и сохраняет те же пиксели, которые получает модель перед нормализацией. Восстанавливать исходные JPEG для запуска готовой модели не требуется.
+`--training` downloads 300 original JPEGs to `data/originals` and verifies their checksums. The download stops with an error if a file has changed on the server. Output folders must be new. `export-test` takes the test rows only and saves the same pixels the model receives before normalisation. You do not need the original JPEGs to run the trained model.
 
-## Алгоритм
+## How it works
 
-1. Прочитать CSV с фотографиями, видовыми метками и идентификаторами экземпляров.
-2. Разделить экземпляры каждого вида приблизительно на 70% train, 15% val и 15% test с seed 42.
-3. Проверить целостность файлов, повторяющиеся фотографии, одинаковые декодированные пиксели и пересечение экземпляров между выборками.
-4. Учесть EXIF orientation, преобразовать в RGB, вписать изображение в 512 × 512 без обрезки и искажения пропорций, дополнить полями и нормализовать по ImageNet.
-5. Пропустить фотографии через замороженный **ResNet-18 ImageNet** без последнего слоя и сохранить 512 признаков каждой фотографии на диск. Для train добавить горизонтально отражённую копию. Для val и test оставить исходный ракурс.
-6. Обучить линейный слой 512 → число видов с cross-entropy и AdamW на CPU. Перемешивать train на каждой эпохе. Выбирать checkpoint по максимальному validation macro-F1, при равенстве — по меньшему validation loss.
-7. Для первого запуска остановиться после 18 эпох без улучшения или после 100 эпох. Стандартные значения CLI для новых опытов — 7 и 40. Test не участвует в выборе checkpoint.
-8. Для новой фотографии повторить обработку и извлечение признаков, загрузить лучшую голову и вывести top-5 softmax scores в JSON.
+1. Read a CSV of photos with species labels and specimen identifiers.
+2. Split the specimens of each species into about 70% train, 15% validation and 15% test, with seed 42.
+3. Check file integrity, repeated photos, identical decoded pixels and specimens that appear in more than one split.
+4. Apply EXIF orientation, convert to RGB, fit the image into 512 × 512 with padding (no cropping or stretching) and normalise with ImageNet statistics.
+5. Run each photo through a frozen **ImageNet ResNet-18** without its last layer and save 512 features per photo to disk. A mirrored copy is added for training images only.
+6. Train a linear layer (512 → number of species) with cross-entropy and AdamW on the CPU. Training data is shuffled every epoch. The checkpoint with the best validation macro-F1 is kept, with lower validation loss breaking ties.
+7. Stop early when validation stops improving. The first run used a patience of 18 and at most 100 epochs; the CLI defaults are 7 and 40. The test set plays no part in choosing the checkpoint.
+8. For a new photo, repeat the preprocessing and feature extraction, load the best head and print the top-5 softmax scores as JSON.
 
-Это классификация одного уже выделенного муравья в кадре. Данных и разрешения должно хватать для различения видов: резкие макрофото, желательно одинаковая каста и сопоставимые ракурсы. Кадры с несколькими насекомыми требуют предварительного выделения объекта.
+This classifies one ant that is already isolated in the frame. The photos must be detailed enough to tell species apart: sharp macro shots, preferably of the same caste and from similar angles. Photos with several insects need the ant to be cut out first.
 
-## Настройки под ноутбук
+## Laptop settings
 
-| Настройка | Значение | Назначение |
+| Setting | Value | Purpose |
 |---|---:|---|
-| Encoder | ResNet-18, frozen, FP32 | Предобученные признаки без графа обучения основной сети |
-| Изображение | 512 × 512 | Пропорциональное масштабирование с полями |
-| Encoder batch | 2 | Осторожная исходная настройка для 4 ГБ VRAM |
-| Head batch | 32 | На CPU обрабатываются признаки, а не фотографии |
-| CPU threads | 4 | Ограничение общего Rayon thread pool |
-| Cargo jobs | 2 | Меньше одновременно работающих компиляторов |
-| Image decode | Последовательно | Нет очереди декодированных фотографий в RAM |
-| Признаки | На диске, FP32 | 2048 байт на запись, batch читается по необходимости |
-| Train augmentation | Один horizontal flip | Дополнительный проход encoder только при создании cache |
-| Head optimizer | AdamW, lr 0.001, decay 0.0001 | Обучается только небольшая линейная голова |
-| Seed | 42 | Повторяемое разделение, инициализация и порядок train |
+| Encoder | ResNet-18, frozen, FP32 | Pretrained features without a training graph for the large network |
+| Image size | 512 × 512 | Proportional resize with padding |
+| Encoder batch | 2 | Cautious default for 4 GB of VRAM |
+| Head batch | 32 | The CPU processes features, not photos |
+| CPU threads | 4 | Limit for the shared Rayon thread pool |
+| Cargo jobs | 2 | Fewer compilers running at once |
+| Image decoding | Sequential | No queue of decoded photos in RAM |
+| Features | On disk, FP32 | 2048 bytes per record, read batch by batch |
+| Train augmentation | One horizontal flip | One extra encoder pass, only when the cache is built |
+| Head optimiser | AdamW, lr 0.001, decay 0.0001 | Only the small linear head is trained |
+| Seed | 42 | Repeatable split, initialisation and training order |
 
-Для 10 видов голова содержит 5130 обучаемых параметров. Для 10 000 исходных фотографий, из которых 7000 в train, cache с отражениями занимает примерно 33.2 MiB плюс JSON-метаданные. Encoder занимает около 45 MiB на диске и копируется в cache и в папку модели, чтобы результат можно было переносить и использовать офлайн.
+With 10 species the head has 5130 trainable parameters. For 10,000 source photos, 7000 of them in train, the cache with mirrored copies takes about 33.2 MiB plus JSON metadata. The encoder takes about 45 MiB and is copied into the cache and model folders so that results are portable and work offline.
 
-В RAM находятся текущий batch фотографий, веса encoder и метаданные manifest/cache. Число метаданных растёт с размером датасета. Все фотографии и все признаки одновременно в память не загружаются. Decoder ограничен 8192 пикселями по каждой стороне и 128 MiB разрешённых выделений. При нехватке VRAM используй encoder batch 1.
+RAM holds the current batch of photos, the encoder weights and the manifest and cache metadata, which grows with the dataset. Photos and features are never all loaded at once. The decoder is limited to 8192 pixels per side and 128 MiB of allocations. If you run out of VRAM, use an encoder batch of 1.
 
-Сохранение признаков убирает повторные проходы encoder на последующих эпохах. Обратная сторона — эта версия не дообучает свёрточные слои. ResNet-18 выбран как готовый проверяемый Rust encoder с совместимыми предобученными весами. Он тяжелее MobileNetV3-Small из Python v0.1. Прирост точности и время работы на твоём ноутбуке пока не измерены.
+Saving features avoids repeating encoder passes in later epochs. The trade-off is that this version does not fine-tune the convolutional layers. ResNet-18 was chosen as a ready, verifiable Rust encoder with compatible pretrained weights. Its accuracy gain and running time on this laptop have not been measured.
 
-## Сборка в Windows
+## Building on Windows
 
-Установи [Rust stable через rustup](https://rustup.rs/) и Visual Studio Build Tools с компонентом Desktop development with C++. Открой Developer PowerShell с доступным MSVC toolchain.
+Install [Rust stable via rustup](https://rustup.rs/) and Visual Studio Build Tools with the "Desktop development with C++" component. Open Developer PowerShell with the MSVC toolchain available.
 
 ```powershell
-git clone --branch ant-cv-v0.3-trained https://github.com/Mukhammadjon-O/AntRecognition_Computer-Vision-project.git
+git clone https://github.com/Mukhammadjon-O/AntRecognition_Computer-Vision-project.git
 cd AntRecognition_Computer-Vision-project
 $env:RUSTFLAGS = "-C target-cpu=native"
 cargo build --release --locked
 .\target\release\ant-cv.exe --help
 ```
 
-`target-cpu=native` применяй при сборке на своём ноутбуке: компилятор сможет использовать инструкции его Ryzen. Для переноса бинарника на другой процессор собирай без этой переменной. Ограничение двух Cargo jobs уже записано в `.cargo/config.toml`.
+Use `target-cpu=native` when building on the laptop that will run the program, so the compiler can use its Ryzen instructions. Leave it out if the binary will run on a different processor. The two-job Cargo limit is already set in `.cargo/config.toml`.
 
 ### RTX 2050
 
-Для CUDA-сборки дополнительно нужны NVIDIA driver, совместимый CUDA Toolkit с `nvcc` и поддерживаемый этим Toolkit MSVC compiler. Одного драйвера недостаточно. Используй, например, CUDA Toolkit 12.6. Наличие и версии проверь командами:
+A CUDA build also needs the NVIDIA driver, a compatible CUDA Toolkit with `nvcc` and an MSVC compiler that the Toolkit supports. The driver alone is not enough. CUDA Toolkit 12.6 is one option. Check versions with:
 
 ```powershell
 nvidia-smi
@@ -94,20 +118,30 @@ nvcc --version
 nvidia-smi --query-gpu=compute_cap --format=csv,noheader
 ```
 
-Для RTX 2050 ожидается compute capability 8.6. В переменной сборки точка не используется:
+The RTX 2050 should report compute capability 8.6, written without the dot in the build variable:
 
 ```powershell
 $env:CUDA_COMPUTE_CAP = "86"
 cargo build --release --locked --features cuda
 ```
 
-Флаг `--device cuda` используется для `cache`, `predict` и `test`. `train` и `evaluate` намеренно работают на CPU с сохранёнными признаками: матрица головы слишком мала, чтобы оправдывать её отдельную передачу в GPU. CUDA-сборка не требует Python. Опциональная сборка `--features cudnn` дополнительно требует установленный cuDNN. Базовая CUDA-сборка его не требует.
+`--device cuda` is used with `cache`, `predict` and `test`. `train` and `evaluate` deliberately run on the CPU from saved features, because the head is too small to be worth moving to the GPU. The optional `--features cudnn` build also requires cuDNN; the basic CUDA build does not.
 
-CPU-сборка работает с `--device cpu`. Запрос `--device cuda` в CPU-сборке выдаст ошибку. Автоматического скрытого переключения устройства нет.
+A CPU build works with `--device cpu`. Asking for `--device cuda` in a CPU build is an error. There is no silent fallback.
 
-## Веса для отдельного эксперимента
+## Linux
 
-Скачай safetensors encoder из репозитория, используемого официальным примером Candle. URL зафиксирован на конкретной ревизии:
+You need Rust and a system C/C++ linker. A CUDA build also uses the NVIDIA driver and CUDA Toolkit.
+
+```bash
+RUSTFLAGS="-C target-cpu=native" cargo build --release --locked
+# or, for the GPU:
+CUDA_COMPUTE_CAP=86 RUSTFLAGS="-C target-cpu=native" cargo build --release --locked --features cuda
+```
+
+## Encoder weights for your own experiments
+
+`setup` already stores the weights in `models/first`. To download them by hand, use the pinned revision from the repository that the official Candle example uses:
 
 ```powershell
 New-Item -ItemType Directory -Force weights | Out-Null
@@ -115,34 +149,32 @@ curl.exe -fL "https://huggingface.co/lmz/candle-resnet/resolve/cd40f1af03f724a92
 (Get-FileHash weights/resnet18.safetensors -Algorithm SHA256).Hash.ToLower()
 ```
 
-Ожидаемый SHA-256:
+Expected SHA-256:
 
 ```text
 694f673df6520a3158624e8a89af086f59923ee4cd7436fe5bc3bc71d295ad81
 ```
 
-## Собственные данные
+## Your own data
 
-Создай `data/raw.csv` по примеру [data/raw.example.csv](data/raw.example.csv). Пути внутри CSV считаются относительно самого CSV. Заполни реальные specimen IDs, ссылки на источники и лицензии фотографий. Подробности — в [data/README.md](data/README.md).
+Create `data/raw.csv` following [data/raw.example.csv](data/raw.example.csv). Paths in the CSV are relative to the CSV itself. Fill in real specimen IDs, source links and photo licences. See [data/README.md](data/README.md).
 
-Данные не скачиваются автоматически. Несколько фотографий одного экземпляра должны иметь одинаковый `specimen_id`. Идентификатор должен быть уникален во всём manifest, например с префиксом источника. Изображения одной серии без точного specimen ID также группируй по серии, чтобы уменьшить утечку.
+Data is not downloaded automatically. Several photos of one specimen must share a `specimen_id`, and the ID must be unique across the whole manifest, for example by prefixing the source. If the exact specimen is unknown, group photos by shooting series to reduce leakage.
 
-Технический минимум — три независимых экземпляра каждого вида: по одному в каждую выборку. Для оценки качества этого недостаточно. Практическая первая цель — около 100 независимых экземпляров на вид с разнообразием фонов и съёмки. Выбирай десять видов, для которых доступны достоверно размеченные фотографии с допустимыми условиями использования.
+The technical minimum is three independent specimens per species, one for each split. That is not enough to judge quality. A practical first target is about 100 independent specimens per species with varied backgrounds and shooting conditions.
 
 ```powershell
 .\target\release\ant-cv.exe prepare --input data/raw.csv --output data/manifest.csv
 .\target\release\ant-cv.exe cache --manifest data/manifest.csv --weights weights/resnet18.safetensors --output cache --device cuda --batch 2
 ```
 
-Для CPU замени `--device cuda` на `--device cpu`. Если разделение уже сделано вручную, передай в `cache` manifest с колонками `path,species,specimen_id,split`, где `split` равен `train`, `val` или `test`. `prepare` принимает только данные без назначенных splits. В каждой выборке должны присутствовать все виды.
+Replace `--device cuda` with `--device cpu` for a CPU build. If you have already split the data yourself, pass `cache` a manifest with the columns `path,species,specimen_id,split`, where `split` is `train`, `val` or `test`. `prepare` only accepts data without splits. Every species must appear in every split.
 
-`prepare` записывает абсолютные пути и SHA-256 исходных файлов. После переноса данных на другой компьютер подготовь manifest заново. `cache` повторно проверяет хеши, чтобы не использовать незаметно изменённые фотографии.
+`prepare` records absolute paths and SHA-256 hashes of the source files. After moving data to another computer, prepare the manifest again. `cache` rechecks the hashes so that silently changed photos are not used.
 
-Точные дубликаты файлов и декодированных пикселей отклоняются во всех выборках. Изменённый размер, кадрирование и другие почти одинаковые снимки автоматически не обнаруживаются: их нужно связать specimen/session ID и проверить вручную.
+Exact duplicate files and decoded pixels are rejected. Resized, cropped and other near-duplicate shots are not detected: link them by specimen or session ID and check by hand.
 
-## Обучение и оценка
-
-Создай родительскую папку `runs`, затем выбери новую папку для каждого эксперимента:
+## Training and evaluation
 
 ```powershell
 New-Item -ItemType Directory -Force runs | Out-Null
@@ -151,49 +183,26 @@ New-Item -ItemType Directory -Force runs | Out-Null
 .\target\release\ant-cv.exe predict --model runs/v0.3 --image "C:/Photos/ant.jpg" --device cuda --top-k 5 --threshold 0.6
 ```
 
-В CPU-варианте `predict` используй `--device cpu`. JSON идёт в stdout, прогресс — в stderr. Для нового опыта укажи, например, `runs/v0.3-b`. Существующие папки cache/model отклоняются. Неудачное создание cache может оставить неполную папку: удали её вручную или выбери новый путь. Возобновления прерванного cache/train в v0.3 нет.
+JSON goes to stdout and progress to stderr. Use a new folder for each experiment; existing cache and model folders are refused. A failed cache run can leave a partial folder, so delete it or choose a new path. Interrupted cache or training runs cannot be resumed.
 
-В папке модели сохраняются `head.safetensors`, `encoder.safetensors`, `model.json`, `config.json` и `history.json`. Для переноса модели скопируй всю папку. В ней находятся классы, обработка изображения, SHA-256 encoder, выбранная эпоха и validation metrics. Test-метрики выводятся отдельной командой.
+A model folder contains `head.safetensors`, `encoder.safetensors`, `model.json`, `config.json` and `history.json`. Copy the whole folder to move a model. It records the classes, preprocessing, encoder SHA-256, chosen epoch and validation metrics.
 
-Метрики: loss, accuracy, balanced accuracy, macro-F1, F1 каждого класса и confusion matrix. Порядок классов записан в `model.json`. Строки confusion matrix — реальные метки, столбцы — предсказанные.
+Metrics are loss, accuracy, balanced accuracy, macro-F1, per-class F1 and a confusion matrix. Class order is in `model.json`. Matrix rows are true labels and columns are predictions.
 
-Порог 0.6 — исходная эвристика, которую можно подбирать только по validation. При score ниже порога JSON содержит `accepted: false` и `scientific_name: null`, но сохраняет кандидатов. Softmax score не является калиброванной вероятностью. Порог не гарантирует распознавания неизвестного вида или отсутствия муравья: классификатор может уверенно ошибаться на таких кадрах. Для серьёзного применения нужны отдельная проверка неизвестных классов и калибровка. Латинские названия берутся из меток датасета. Английские названия и таксономическая база относятся к следующему этапу проекта.
+The 0.6 threshold is a starting heuristic that should only be tuned on validation data. Below it the JSON has `accepted: false` and `scientific_name: null` but keeps the candidates. A softmax score is not a calibrated probability, and the threshold does not guarantee that unknown species or ant-free photos are rejected. Latin names come from the dataset labels. English names and a taxonomy database belong to a later stage of the project.
 
-## Linux
-
-Нужны Rust и системный C/C++ linker. CUDA-сборка дополнительно использует NVIDIA driver и CUDA Toolkit. Команды для своего набора после клонирования приведены ниже.
-
-```bash
-RUSTFLAGS="-C target-cpu=native" cargo build --release --locked
-mkdir -p weights runs
-curl -fL "https://huggingface.co/lmz/candle-resnet/resolve/cd40f1af03f724a924d924e47cdc83da13aae32d/resnet18.safetensors" -o weights/resnet18.safetensors
-sha256sum weights/resnet18.safetensors
-target/release/ant-cv prepare --input data/raw.csv --output data/manifest.csv
-target/release/ant-cv cache --manifest data/manifest.csv --weights weights/resnet18.safetensors --output cache --device cpu --batch 2
-target/release/ant-cv train --cache cache --output runs/v0.3
-target/release/ant-cv evaluate --cache cache --model runs/v0.3 > runs/v0.3/test_metrics.json
-target/release/ant-cv predict --model runs/v0.3 --image ant.jpg --device cpu
-```
-
-Для сборки и использования GPU:
-
-```bash
-CUDA_COMPUTE_CAP=86 RUSTFLAGS="-C target-cpu=native" cargo build --release --locked --features cuda
-```
-
-После этого замени `--device cpu` на `--device cuda` у `cache` и `predict`. Ограничение CPU threads можно менять глобальным флагом, например `ant-cv --threads 2 train ...`.
-
-## Проверки
+## Checks
 
 ```text
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+python -m unittest discover -s webui
 ```
 
-Тесты проверяют разделение по экземплярам, воспроизводимость, отбрасывание утечек и дубликатов, обработку изображений, известную confusion matrix, устойчивость softmax, обучение и загрузку головы на десяти синтетических классах, повреждённый cache и запрет перезаписи папки запуска.
+The tests cover specimen-level splitting, reproducibility, rejection of leakage and duplicates, image preprocessing, a known confusion matrix, softmax stability, training and reloading a head on synthetic data, a damaged cache, refusal to overwrite a run folder, the released model's test set and the web interface's folder reading.
 
-Отдельный интеграционный тест использует настоящий предобученный encoder и синтетические картинки. Он проверяет декодирование → извлечение признаков → cache → обучение → сохранение → загрузку → оценку → предсказание. В обычном `cargo test` этот тест пропускается, чтобы не требовать загрузки весов.
+A separate integration test uses the real pretrained encoder with synthetic images. It is skipped by default so that `cargo test` needs no download.
 
 ```powershell
 $env:ANT_CV_TEST_ENCODER = (Resolve-Path weights/resnet18.safetensors).Path
@@ -205,15 +214,15 @@ cargo test --locked --release pretrained_encoder_pipeline -- --ignored --nocaptu
 ANT_CV_TEST_ENCODER="$PWD/weights/resnet18.safetensors" RAYON_NUM_THREADS=4 cargo test --locked --release pretrained_encoder_pipeline -- --ignored --nocapture
 ```
 
-Синтетические тесты проверяют работоспособность алгоритма, а не качество классификации реальных видов. CUDA и Windows требуют проверки на соответствующем оборудовании. Их команды и CI-проверка CPU для Windows включены в проект.
+Synthetic tests show that the pipeline runs, not how well it classifies real species. CUDA and Windows need checking on suitable hardware.
 
-## Источники
+## Sources
 
-- [Candle 0.9.1: ResNet implementation](https://github.com/huggingface/candle/blob/0.9.1/candle-transformers/src/models/resnet.rs).
-- [Candle 0.9.1: официальный пример с предобученными весами](https://github.com/huggingface/candle/blob/0.9.1/candle-examples/examples/resnet/main.rs).
-- [Candle: установка CUDA](https://huggingface.github.io/candle/guide/installation.html).
-- [Candle 0.9.1: AdamW](https://github.com/huggingface/candle/blob/0.9.1/candle-nn/src/optim.rs).
-- [He et al., Deep Residual Learning for Image Recognition](https://arxiv.org/abs/1512.03385).
-- [AntWeb](https://www.antweb.org/) — источник фотографий. [Записи GBIF](https://doi.org/10.15468/wqmjjt) содержат сведения об авторах, экземплярах и лицензиях.
+- [Candle 0.9.1: ResNet implementation](https://github.com/huggingface/candle/blob/0.9.1/candle-transformers/src/models/resnet.rs)
+- [Candle 0.9.1: official example with pretrained weights](https://github.com/huggingface/candle/blob/0.9.1/candle-examples/examples/resnet/main.rs)
+- [Candle: CUDA installation](https://huggingface.github.io/candle/guide/installation.html)
+- [Candle 0.9.1: AdamW](https://github.com/huggingface/candle/blob/0.9.1/candle-nn/src/optim.rs)
+- [He et al., Deep Residual Learning for Image Recognition](https://arxiv.org/abs/1512.03385)
+- [AntWeb](https://www.antweb.org/), the source of the photos. [GBIF records](https://doi.org/10.15468/wqmjjt) give authors, specimens and licences.
 
-Исходный [plan.md](plan.md) сохранён. Его Python-стек описывает первоначальное направление. Исполняемая реализация v0.3 в этой ветке использует Rust + Candle.
+The original [plan.md](plan.md) is kept. Its Python stack describes the initial direction; the current implementation uses Rust and Candle.

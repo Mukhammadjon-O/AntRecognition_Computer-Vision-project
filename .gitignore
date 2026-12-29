@@ -10,3 +10,4 @@
 /cache-first/
 /runs-first/
 /test-copy/
+__pycache__/

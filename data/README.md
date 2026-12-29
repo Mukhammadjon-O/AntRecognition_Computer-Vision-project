@@ -1,36 +1,36 @@
-# Датасет v0.3
+# Dataset v0.3
 
-В [first.csv](first.csv) зафиксированы 300 профильных снимков 300 разных экземпляров. Для каждого вида выделено 20 фотографий в train, 5 в val и 5 в test. Выбор видов определялся доступностью подписанных снимков. Это десять разных родов. Точность различения близких видов одного рода требует отдельной проверки.
+[first.csv](first.csv) fixes 300 side-view photos of 300 different specimens. Each species has 20 photos in train, 5 in validation and 5 in test. Species were chosen by the availability of labelled photos. They belong to ten different genera, so accuracy on closely related species of one genus needs a separate check.
 
-Данные взяты из [AntWeb через GBIF](https://doi.org/10.15468/wqmjjt), California Academy of Sciences, 23 декабря 2026 года. Для каждой записи отобран первый профильный снимок с лицензией [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) и указанным фотографом. Внутри вида при наличии данных исключены повторные номера сборов и совпадения страны, местности и даты. Каста указана не для всех экземпляров. На изображениях могут присутствовать булавки, шкалы, следы консервации и различия фона. Использованы исходные изображения высокого разрешения. После учёта ориентации изображение приводится к RGB и вписывается в квадрат 512 × 512 с полями.
+The data comes from [AntWeb via GBIF](https://doi.org/10.15468/wqmjjt), California Academy of Sciences, 23 December 2026. For each record, the first side-view photo with a [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) licence and a named photographer was taken. Where the data allowed, repeated collection numbers and matching country, locality and date were excluded within a species. Caste is not recorded for every specimen. Images may contain pins, scale bars, preservation artefacts and differing backgrounds. High-resolution originals were used. After orientation is applied, each image is converted to RGB and fitted into a 512 × 512 square with padding.
 
-Команда `setup --training` из корневой папки загружает оригиналы по ссылкам из CSV и проверяет их SHA-256. Для проверки готовой модели достаточно [экспортированных PNG](../test-images) и весов. В CSV для PNG используются отдельные контрольные суммы.
+Running `setup --training` from the project root downloads the originals from the links in the CSV and checks their SHA-256. To test the trained model, the [exported PNGs](../test-images) and the weights are enough. The PNG CSV has its own checksums.
 
-## Собственный набор
+## Your own dataset
 
-`raw.example.csv` показывает только формат и вымышленные идентификаторы. Указанных файлов нет в репозитории. Замени все строки реальными фотографиями и добавь выбранные десять видов.
+`raw.example.csv` only shows the format, with made-up identifiers. The files it lists are not in the repository. Replace every row with real photos.
 
-| Колонка | Содержание |
+| Column | Content |
 |---|---|
-| `path` | Путь относительно CSV или абсолютный путь |
-| `species` | Проверенное научное видовое название. Это будущая метка модели |
-| `specimen_id` | Уникальный идентификатор экземпляра или серии во всём датасете |
-| `source` | URL исходной фотографии или записи экземпляра |
-| `license` | Проверенные условия использования фотографии |
-| `split` | Необязательная колонка. После prepare равна train, val или test |
-| `credit` | Фотограф, правообладатель и проект |
-| `specimen_url` | Страница экземпляра |
-| `gbif_url` | Запись в GBIF |
-| `sha256` | Необязательная колонка. Команда `prepare` заполняет хеш файла |
+| `path` | Path relative to the CSV, or absolute |
+| `species` | Verified scientific species name; this becomes the model's label |
+| `specimen_id` | Unique ID of the specimen or series across the whole dataset |
+| `source` | URL of the original photo or specimen record |
+| `license` | Verified terms of use for the photo |
+| `split` | Optional; `train`, `val` or `test` after `prepare` |
+| `credit` | Photographer, rights holder and project |
+| `specimen_url` | Specimen page |
+| `gbif_url` | GBIF record |
+| `sha256` | Optional; `prepare` fills in the file hash |
 
-Начни с сопоставимых фотографий рабочих особей. Исключи неопределённые определения вида, неразличимые кадры и фотографии, где этикетка с названием позволяет угадать класс. Автор, страницы экземпляров и записи GBIF сохраняются в manifest, кеше и тестовом экспорте.
+Start with comparable photos of workers. Exclude uncertain species identifications, unreadable shots and photos where a name label gives the class away. Credits, specimen pages and GBIF records are kept in the manifest, cache and test export.
 
-Форматы: JPEG, PNG, WebP. Для изображений с прозрачностью заранее подготовь RGB с подходящим нейтральным фоном. Decoder учитывает EXIF orientation. Максимальные размеры — 8192 × 8192, ограничение выделений decoder — 128 MiB. Слишком большие изображения уменьши заранее.
+Formats: JPEG, PNG and WebP. Convert images with transparency to RGB on a suitable neutral background first. The decoder applies EXIF orientation. Images may be at most 8192 × 8192, with decoder allocations limited to 128 MiB.
 
-Все ракурсы одного экземпляра получают один `specimen_id`. Для незнакомого specimen ID группируй по серии съёмки. Не переименовывай один экземпляр между train и test. Несколько экземпляров с одной этикетки, фона или сессии также могут требовать более крупной группы.
+All views of one specimen get one `specimen_id`. If the specimen is unknown, group by shooting series. Several specimens sharing a label, background or session may need a larger group.
 
-Разделение стратифицировано по виду на уровне specimen/session ID. Пропорции примерно 70/15/15, округление сохраняет хотя бы один экземпляр каждого вида в val и test. Для каждого вида требуется минимум три независимые группы. Это технический минимум, а не достаточная база для оценки качества.
+Splits are stratified by species at the specimen or session level, about 70/15/15, keeping at least one specimen of each species in validation and test. Each species needs at least three independent groups. This is a technical minimum, not enough to judge quality.
 
-Точные дубликаты файлов и декодированных RGB-пикселей отклоняются. Изменённый размер, поворот, сжатие или кадрирование могут обойти проверку точных дубликатов. Проверь их вручную до разделения.
+Exact duplicate files and decoded RGB pixels are rejected. Resizing, rotation, compression or cropping can get past that check, so look for such copies by hand before splitting.
 
-Если разметка или изображения изменились, создай новый manifest и cache, затем переобучи голову. Не изменяй порядок классов в `cache.json` или `model.json`: он определяет смысл выходов нейросети.
+If labels or images change, create a new manifest and cache and retrain the head. Do not reorder the classes in `cache.json` or `model.json`: the order defines the meaning of the network's outputs.
