@@ -79,7 +79,7 @@ New-Item -ItemType Directory -Force runs | Out-Null
 .\target\release\ant-cv.exe predict --model runs/v0.3 --image "C:/Photos/ant.jpg" --device cuda --top-k 5 --threshold 0.6
 ```
 
-JSON goes to stdout and progress to stderr. Use a new folder for each experiment; existing cache and model folders are refused. A failed cache run can leave a partial folder, so delete it or choose a new path. Interrupted cache or training runs cannot be resumed.
+JSON goes to stdout and progress to stderr. Use a new folder for each experiment; existing cache and model folders are refused. A run that fails with an error removes the folder it created. A run that is killed or stopped with Ctrl+C can leave a partial folder, so delete it or choose a new path. Interrupted cache or training runs cannot be resumed.
 
 A model folder contains `head.safetensors`, `encoder.safetensors`, `model.json`, `config.json` and `history.json`. Copy the whole folder to move a model. It records the classes, preprocessing, encoder SHA-256, chosen epoch and validation metrics.
 
