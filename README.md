@@ -74,6 +74,8 @@ Then open the address it prints. See [setup](docs/setup.md) for the command line
 
 ## AI assistance
 
+**GPT-6.2 Astra and GPT-6.3 Astra (OpenAI)** wrote the Rust code and trained the model in `models/first/`.
+
 **Claude (Anthropic)** reviewed the project, translated the documentation from Russian to English, built the web interface in `webui/`, fixed two bugs (model files being tied to the program version, and unfinished output folders being left behind) and drafted this README and the files in `docs/`.
 
 **My own work:** I chose the species and photos and split them into training, validation and test sets. I have not trained the model myself yet; I will do that.
