@@ -6,62 +6,97 @@
 <title>AntRecognition</title>
 <style nonce="__NONCE__">
   :root {
-    color-scheme: light dark;
-    --page: #f4f4f2; --card: #fff; --text: #191919; --muted: #5f5f5f; --line: #d4d4d0; --soft: #ecece8;
-    --accent: #1f6bc4; --on-accent: #fff; --bad: #b3261e; --train: #257de0; --val: #f47230;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --page: #111; --card: #191919; --text: #efefef; --muted: #a8a8a8; --line: #3a3a3a; --soft: #262626;
-      --accent: #7db4f5; --on-accent: #10243c; --bad: #ff9a91; --train: #338ced; --val: #e76624;
-    }
+    color-scheme: dark;
+    --page: #17181a; --dot: #2b2d31; --node: #2a2c30; --bar: #34373c; --field: #1c1d20; --edge: #45484f;
+    --text: #ececec; --muted: #abafb7; --accent: #f0b429; --on-accent: #201700; --bad: #ff9a91;
+    --image: #6cb6ff; --features: #ffa657; --scores: #7ee0a1; --train: #6cb6ff; --val: #ffa657;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 820px; padding: 24px 16px 64px;
-    background: var(--page); color: var(--text); }
-  h1 { font-size: 26px; margin: 0; }
-  h2 { font-size: 20px; margin: 0 0 4px; }
-  h3 { font-size: 16px; margin: 20px 0 4px; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 24px clamp(12px, 2.5vw, 40px) 64px; color: var(--text);
+    background: var(--page) radial-gradient(var(--dot) 1px, transparent 1.5px) 0 0 / 22px 22px; }
+  main, header, #offline, #message { max-width: 1560px; margin-left: auto; margin-right: auto; }
+  h1 { font-size: 24px; margin: 0; }
+  h2 { font-size: 20px; margin: 40px 0 0; }
+  h3 { font-size: 14px; margin: 0; }
+  h4 { font-size: 14px; margin: 16px 0 4px; }
   p { margin: 6px 0; }
-  a { color: var(--accent); }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-top: 16px; }
-  label { display: block; margin: 12px 0; }
+  a { color: var(--image); }
+  code { font-size: 14px; }
+  label { display: block; margin: 10px 0; }
   label.check { display: flex; gap: 8px; align-items: center; }
-  input[type=text], input[type=number], select { font: inherit; color: inherit; background: var(--card);
-    border: 1px solid var(--muted); border-radius: 6px; padding: 8px; width: 100%; margin-top: 2px; }
-  button { font: inherit; padding: 8px 16px; min-height: 42px; border-radius: 8px; cursor: pointer;
-    border: 1px solid var(--muted); background: var(--card); color: var(--text); }
+  input[type=text], input[type=number], select { font: inherit; color: inherit; background: var(--field);
+    border: 1px solid #757a84; border-radius: 6px; padding: 7px 8px; width: 100%; margin-top: 2px; }
+  input[type=checkbox] { accent-color: var(--accent); }
+  button, .button { font: inherit; padding: 8px 14px; min-height: 40px; border-radius: 7px; cursor: pointer;
+    border: 1px solid #757a84; background: var(--bar); color: var(--text); }
+  button:hover:not(:disabled), .button:hover { border-color: var(--text); }
   button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
   button:disabled { opacity: .5; cursor: not-allowed; }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  :focus-visible, #photo:focus-visible + .button { outline: 3px solid var(--accent); outline-offset: 2px; }
   summary { cursor: pointer; padding: 6px 0; }
   .muted { color: var(--muted); font-size: 14px; }
   .bad { color: var(--bad); }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 16px; align-items: end; }
-  .notice { background: var(--soft); border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
-  #drop { border: 2px dashed var(--muted); border-radius: 10px; padding: 16px; margin: 12px 0; }
-  #drop.over { border-color: var(--accent); background: var(--soft); }
-  #drop label { margin: 0 0 6px; }
-  #drop input { font: inherit; max-width: 100%; }
-  #preview { display: block; max-width: 100%; max-height: 300px; border-radius: 8px; margin-top: 12px; }
-  #samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px;
-    max-height: 300px; overflow-y: auto; padding: 4px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  .notice { background: var(--node); border-radius: 8px; padding: 12px 14px; }
+  .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  /* Nodes and wires. The wires are drawn by drawWires() and cannot be moved. */
+  .graph { position: relative; display: grid; gap: 40px; max-width: 620px; margin: 16px auto 0; }
+  .wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .wires path { fill: none; stroke-width: 3; stroke: var(--features); }
+  .wires .image { stroke: var(--image); }
+  .wires .scores { stroke: var(--scores); }
+  .wires .flowing { stroke-dasharray: 10 7; animation: flow .7s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset: -17; } }
+  .node { position: relative; min-width: 0; background: var(--node); border: 1px solid var(--edge); border-radius: 10px;
+    box-shadow: 0 6px 18px #0006; }
+  .node > h3 { background: var(--bar); border-radius: 9px 9px 0 0; padding: 9px 14px; }
+  .node > .in { padding: 10px 14px 14px; }
+  .node.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 6px 18px #0006; }
+  .slots { display: flex; justify-content: space-between; gap: 8px; min-height: 30px; padding: 8px 14px 0;
+    font-size: 13px; color: var(--muted); }
+  .slot { position: relative; }
+  .slot + .slot, .slot.out { margin-left: auto; text-align: right; }
+  .slot::before { content: ""; position: absolute; top: 4px; width: 12px; height: 12px; border-radius: 50%;
+    background: var(--features); border: 2px solid var(--page); left: -20px; }
+  .slot.out::before { left: auto; right: -20px; }
+  .slot.image::before { background: var(--image); }
+  .slot.scores::before { background: var(--scores); }
+  .panel { max-width: 620px; margin: 24px auto 0; }
+  @media (max-width: 1099.98px) { .slot::before { display: none; } }
+  @media (min-width: 1100px) {
+    .graph { max-width: none; align-items: start; gap: 44px; }
+    .identify { grid-template-columns: 1.35fr .9fr .95fr 1.4fr; }
+    .training { grid-template-columns: 1.4fr 1fr 1fr 1fr 1.1fr; gap: 34px; }
+    .graph > .node:nth-of-type(even) { margin-top: 34px; }
+    #job.panel { max-width: 900px; }
+  }
+
+  #drop { border: 2px dashed #757a84; border-radius: 8px; padding: 12px; }
+  #drop.over { border-color: var(--accent); background: var(--field); }
+  .button { display: inline-flex; align-items: center; margin: 0; }
+  #preview { display: block; max-width: 100%; max-height: 280px; border-radius: 6px; margin-top: 10px; }
+  #chosen { overflow-wrap: anywhere; }
+  #samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px;
+    max-height: 260px; overflow-y: auto; padding: 4px; }
   #samples button { padding: 0; overflow: hidden; border-width: 2px; line-height: 0; }
   #samples button[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   #samples img { width: 100%; aspect-ratio: 1; object-fit: cover; }
-  .answer { font-size: 22px; font-weight: 600; margin: 16px 0 0; }
-  .bars { list-style: none; padding: 0; margin: 12px 0; }
-  .bars li { display: grid; grid-template-columns: minmax(130px, 220px) 1fr 56px; gap: 10px; align-items: center; margin: 6px 0; }
-  .track { background: var(--soft); border-radius: 4px; height: 12px; position: relative; }
-  .fill { background: var(--train); border-radius: 0 4px 4px 0; height: 100%; }
+  #about ul { margin: 0; padding-left: 18px; }
+  .answer { font-size: 20px; font-weight: 600; margin: 4px 0; overflow-wrap: anywhere; }
+  .english { display: inline-block; }
+  #answer:empty::before { content: "The answer appears here."; color: var(--muted); font-size: 14px; }
+  .bars { list-style: none; padding: 0; margin: 14px 0; }
+  .bars li { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; margin: 10px 0; }
+  .track { background: var(--field); border-radius: 4px; height: 10px; position: relative; grid-column: 1 / 3; }
+  .fill { background: var(--scores); border-radius: 4px; height: 100%; }
   .limit { position: absolute; top: -3px; bottom: -3px; border-left: 2px dashed var(--text); }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   .scroll { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 15px; }
-  td, th { border-bottom: 1px solid var(--line); padding: 6px 10px 6px 0; text-align: left; }
-  pre { background: var(--soft); padding: 12px; border-radius: 8px; max-height: 260px; overflow: auto;
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 14px; }
+  td, th { border-bottom: 1px solid var(--edge); padding: 6px 10px 6px 0; text-align: left; }
+  pre { background: var(--field); padding: 12px; border-radius: 8px; max-height: 260px; overflow: auto;
     white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
   progress { width: 100%; height: 14px; accent-color: var(--accent); }
   #result button { margin: 16px 0; }
@@ -69,10 +104,10 @@
   #chart text { fill: var(--muted); font-size: 13px; }
   .key { display: inline-block; width: 22px; border-top: 2px solid var(--train); vertical-align: middle; margin-right: 6px; }
   .key.val { border-top: 2px dashed var(--val); margin-left: 16px; }
-  #message { position: sticky; top: 8px; z-index: 1; border: 2px solid var(--bad); background: var(--card);
+  #message { position: sticky; top: 8px; z-index: 2; border: 2px solid var(--bad); background: var(--node);
     border-radius: 8px; padding: 10px 14px; margin-top: 12px; display: flex; gap: 12px; align-items: center; }
   #message span { flex: 1; overflow-wrap: anywhere; }
-  @media (max-width: 480px) { .bars li { grid-template-columns: 1fr 56px; } .bars .track { grid-row: 2; grid-column: 1 / 3; } }
+  @media (prefers-reduced-motion: reduce) { .wires .flowing { animation: none; } }
 </style>
 </head>
 <body>
@@ -85,101 +120,160 @@
 <div id="message" role="alert" hidden><span></span><button type="button" id="dismiss">Close</button></div>
 
 <main>
-<section id="setup" aria-labelledby="setupTitle" hidden>
-  <h2 id="setupTitle">Set up</h2>
-  <p id="setupText"></p>
-  <ul>
-    <li>Program: <span id="built"></span></li>
-    <li>Pretrained encoder (about 45 MB): <span id="encoder"></span></li>
-  </ul>
-  <label class="check"><input type="checkbox" id="cuda"> Use my NVIDIA graphics card (needs the CUDA Toolkit)</label>
-  <button type="button" class="main" id="setupButton">Set up</button>
-</section>
-
-<section id="job" aria-labelledby="jobTitle" hidden>
-  <h2 id="jobTitle"></h2>
-  <p id="stage" role="status"></p>
-  <progress id="progress" aria-labelledby="stage"></progress>
-  <div id="curve" hidden>
-    <h3>Loss after each epoch (lower is better)</h3>
-    <p class="muted"><span class="key"></span>Training photos<span class="key val"></span>Validation photos</p>
-    <div id="chart"></div>
-    <p id="readout" class="muted">Point at the chart to read the values.</p>
+<section id="setup" class="node panel" aria-labelledby="setupTitle" hidden>
+  <h3 id="setupTitle">Set up</h3>
+  <div class="in">
+    <p id="setupText"></p>
+    <ul>
+      <li>Program: <span id="built"></span></li>
+      <li>Pretrained encoder (about 45 MB): <span id="encoder"></span></li>
+    </ul>
+    <label class="check"><input type="checkbox" id="cuda"> Use my NVIDIA graphics card (needs the CUDA Toolkit)</label>
+    <button type="button" class="main" id="setupButton">Set up</button>
   </div>
-  <button type="button" id="cancel">Cancel</button>
-  <div id="result"></div>
-  <details id="logBox"><summary>Full log</summary><pre id="log" tabindex="0" aria-label="Full log"></pre></details>
 </section>
-
-<section aria-labelledby="identifyTitle">
-  <h2 id="identifyTitle">Identify an ant</h2>
-  <p class="muted">Works best with one ant, seen from the side, filling most of the photo.</p>
-  <form id="predict">
-    <div id="drop">
-      <label for="photo">Choose a photo, or drop one here</label>
-      <input type="file" id="photo" accept=".jpg,.jpeg,.png,.webp">
-      <img id="preview" alt="The photo you chose" hidden>
-      <p id="credit" class="muted" hidden></p>
-    </div>
-    <details id="sampleBox">
-      <summary>Or try one of the 50 museum photos the first model never saw in training</summary>
-      <div id="samples"></div>
-    </details>
-    <details>
-      <summary>Options</summary>
-      <div class="grid">
-        <label>Model <select id="model"></select></label>
-        <label>Run on <select id="pdevice"><option value="cpu">Processor (CPU)</option><option value="cuda">NVIDIA GPU</option></select></label>
-        <label>Lowest score to accept <input type="number" id="threshold" value="0.6" min="0" max="1" step="0.05" required></label>
+<div id="setupJob">
+  <section id="job" class="node panel" aria-labelledby="jobTitle" hidden>
+    <h3 id="jobTitle"></h3>
+    <div class="in">
+      <p id="stage" role="status"></p>
+      <progress id="progress" aria-labelledby="stage"></progress>
+      <div id="curve" hidden>
+        <h4>Loss after each epoch (lower is better)</h4>
+        <p class="muted"><span class="key"></span>Training photos<span class="key val"></span>Validation photos</p>
+        <div id="chart"></div>
+        <p id="readout" class="muted">Point at the chart to read the values.</p>
       </div>
-    </details>
-    <p id="about" class="muted"></p>
-    <button type="submit" class="main" id="identify" disabled>Identify</button>
-    <span id="why" class="muted"></span>
-  </form>
-  <div id="answer" role="status"></div>
-</section>
+      <button type="button" id="cancel">Cancel</button>
+      <div id="result"></div>
+      <details id="logBox"><summary>Full log</summary><pre id="log" tabindex="0" aria-label="Full log"></pre></details>
+    </div>
+  </section>
+</div>
 
-<section aria-labelledby="trainTitle">
-  <h2 id="trainTitle">Train your own model</h2>
-  <p>Put the photos in one folder per species:</p>
+<h2 id="identifyTitle">Identify an ant</h2>
+<p class="muted">The wires show how the data flows. The steps are fixed; you can change the settings inside them.</p>
+<form id="predict" class="graph identify" aria-labelledby="identifyTitle">
+  <svg class="wires" aria-hidden="true"></svg>
+  <section class="node" aria-labelledby="n1">
+    <h3 id="n1">Photo</h3>
+    <div class="slots"><span class="slot out image">photo</span></div>
+    <div class="in">
+      <div id="drop">
+        <input type="file" id="photo" class="unseen" accept=".jpg,.jpeg,.png,.webp">
+        <label for="photo" class="button">Choose a photo</label> or drop one here
+        <img id="preview" alt="The photo you chose" hidden>
+        <p id="chosen" class="muted">One ant, seen from the side, filling most of the photo, works best.</p>
+        <p id="credit" class="muted" hidden></p>
+      </div>
+      <details id="sampleBox">
+        <summary>Or try one of 50 museum photos</summary>
+        <p class="muted">The first model never saw these in training.</p>
+        <div id="samples"></div>
+      </details>
+      <div class="row">
+        <button type="submit" class="main" id="identify" disabled>Identify</button>
+        <span id="why" class="muted"></span>
+      </div>
+    </div>
+  </section>
+  <section class="node" aria-labelledby="n2">
+    <h3 id="n2">Encoder</h3>
+    <div class="slots"><span class="slot image">photo</span><span class="slot out">512 features</span></div>
+    <div class="in">
+      <p class="muted">ResNet-18, pretrained on ImageNet and not changed by training. Reads the photo at 512 × 512 pixels.</p>
+      <label>Run on <select id="pdevice"><option value="cpu">CPU</option><option value="cuda">NVIDIA GPU</option></select></label>
+    </div>
+  </section>
+  <section class="node" aria-labelledby="n3">
+    <h3 id="n3">Classifier</h3>
+    <div class="slots"><span class="slot">512 features</span><span class="slot out scores">scores</span></div>
+    <div class="in">
+      <p class="muted">The linear layer that training produces.</p>
+      <label>Model <select id="model"></select></label>
+      <details id="about" hidden><summary></summary><ul></ul></details>
+    </div>
+  </section>
+  <section class="node" id="resultNode" aria-labelledby="n4">
+    <h3 id="n4">Species</h3>
+    <div class="slots"><span class="slot scores">scores</span></div>
+    <div class="in">
+      <label>Lowest score to accept <input type="number" id="threshold" value="0.6" min="0" max="1" step="0.05" required></label>
+      <div id="answer" role="status"></div>
+    </div>
+  </section>
+</form>
+
+<h2 id="trainTitle">Train your own model</h2>
+<p class="muted">The steps run in this order. The one that is running gets a yellow border.</p>
+<form id="train" class="graph training" aria-labelledby="trainTitle">
+  <svg class="wires" aria-hidden="true"></svg>
+  <section class="node" aria-labelledby="t1">
+    <h3 id="t1">Photos</h3>
+    <div class="slots"><span class="slot out image">photos</span></div>
+    <div class="in">
+      <label>Folder with the photos (full path), or a manifest CSV
+        <input type="text" name="data" required autocomplete="off" spellcheck="false" placeholder="/home/me/ants">
+      </label>
+      <details>
+        <summary>How to arrange the folder</summary>
 <pre>ants/
   Lasius_niger/
-    photo1.jpg          one photo = one ant
-    ant02/side.jpg      photos in a subfolder = the same ant
+    photo1.jpg
+    ant02/side.jpg
     ant02/top.jpg
   Formica_rufa/
     ...</pre>
-  <p class="muted">Keeping photos of the same ant together matters: otherwise the model is tested on an ant it has already seen.
-    You need at least 2 species and 3 ants of each.</p>
-  <form id="train">
-    <label>Folder with the photos (full path), or a manifest CSV
-      <input type="text" name="data" required autocomplete="off" spellcheck="false" placeholder="/home/me/ants  or  C:\Photos\ants">
-    </label>
-    <label>Name for this run
-      <input type="text" name="name" required autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,60}" title="Letters, digits, dot, dash and underscore">
-    </label>
-    <details>
-      <summary>Advanced settings</summary>
-      <div class="grid">
-        <label>Run on <select name="device"><option value="cpu">Processor (CPU)</option><option value="cuda">NVIDIA GPU</option></select></label>
-        <label>Most epochs <input type="number" name="epochs" value="40" min="1" max="10000" required></label>
-        <label>Stop after this many epochs without improvement <input type="number" name="patience" value="7" min="1" max="10000" required></label>
-        <label>Learning rate <input type="number" name="learning_rate" value="0.001" min="0.0000001" max="10" step="any" required></label>
-        <label>Photos read at once (1–8) <input type="number" name="encoder_batch" value="2" min="1" max="8" required></label>
-        <label>Training batch <input type="number" name="batch" value="32" min="1" max="1024" required></label>
-        <label>CPU threads <input type="number" name="threads" value="4" min="1" max="64" required></label>
-        <label>Random seed <input type="number" name="seed" value="42" min="0" required></label>
-      </div>
-      <p class="muted">Photos are fitted into 512 × 512 pixels. If the GPU runs out of memory, read 1 photo at once.</p>
-    </details>
-    <div class="row">
+        <p class="muted">Use one folder per species. A photo on its own counts as one ant. Photos in a subfolder, like
+          <code>ant02</code>, count as the same ant, so the model is never tested on an ant it has already seen.</p>
+        <p class="muted">You need at least 2 species and 3 ants of each.</p>
+      </details>
       <button type="button" id="check">Check photos</button>
+      <div id="checked" role="status"></div>
+    </div>
+  </section>
+  <section class="node" data-stage="Checking and splitting the photos" aria-labelledby="t2">
+    <h3 id="t2">Split</h3>
+    <div class="slots"><span class="slot image">photos</span><span class="slot out image">3 sets</span></div>
+    <div class="in">
+      <p class="muted">About 70% to train, 15% to choose the best epoch and 15% to test. A CSV that is already split keeps its split.</p>
+      <label>Random seed <input type="number" name="seed" value="42" min="0" required></label>
+      <p class="muted">Also sets the training order.</p>
+    </div>
+  </section>
+  <section class="node" data-stage="Reading the photos" aria-labelledby="t3">
+    <h3 id="t3">Encoder</h3>
+    <div class="slots"><span class="slot image">3 sets</span><span class="slot out">features</span></div>
+    <div class="in">
+      <label>Run on <select name="device"><option value="cpu">CPU</option><option value="cuda">NVIDIA GPU</option></select></label>
+      <label>Photos read at once (1–8) <input type="number" name="encoder_batch" value="2" min="1" max="8" required></label>
+      <p class="muted">If the GPU runs out of memory, use 1.</p>
+      <label>CPU threads, for every step <input type="number" name="threads" value="4" min="1" max="64" required></label>
+    </div>
+  </section>
+  <section class="node" data-stage="Training" aria-labelledby="t4">
+    <h3 id="t4">Train</h3>
+    <div class="slots"><span class="slot">features</span><span class="slot out scores">model</span></div>
+    <div class="in">
+      <label>Most epochs <input type="number" name="epochs" value="40" min="1" max="10000" required></label>
+      <label>Stop after this many epochs without improvement <input type="number" name="patience" value="7" min="1" max="10000" required></label>
+      <label>Learning rate <input type="number" name="learning_rate" value="0.001" min="0.0000001" max="10" step="any" required></label>
+      <label>Training batch <input type="number" name="batch" value="32" min="1" max="1024" required></label>
+    </div>
+  </section>
+  <section class="node" data-stage="Testing" aria-labelledby="t5">
+    <h3 id="t5">Test and save</h3>
+    <div class="slots"><span class="slot scores">model</span></div>
+    <div class="in">
+      <label>Name for this run
+        <input type="text" name="name" required autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,60}" title="Letters, digits, dot, dash and underscore">
+      </label>
+      <p class="muted">The model is tested on the ants kept aside and saved under <code>runs/</code>.</p>
       <button type="submit" class="main" id="start">Start training</button>
     </div>
-  </form>
-  <div id="checked" role="status"></div>
-</section>
+  </section>
+</form>
+<div id="trainJob"></div>
 </main>
 
 <script nonce="__NONCE__">
@@ -187,6 +281,7 @@
 const token = "__TOKEN__";
 const $ = id => document.getElementById(id);
 const percent = x => (100 * x).toFixed(1) + "%";
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 let state = null, photo = null, sample = null, suggested = "", drawn = "", busy = false;
 
@@ -195,6 +290,10 @@ function el(tag, text, className) {
   if (text !== undefined) node.textContent = text;
   if (className) node.className = className;
   return node;
+}
+
+function bothNames(latin, english) {
+  return [el("em", latin), ...(english ? [" ", el("span", `· ${english}`, "english")] : [])];
 }
 
 function setText(id, text) {  // Only touch the page when something changed, so screen readers stay quiet.
@@ -227,6 +326,43 @@ function table(head, rows) {
   rows.forEach(row => { const tr = body.insertRow(); row.forEach(value => tr.append(el("td", value))); });
   box.append(t);
   return box;
+}
+
+/* Wires between the nodes */
+
+function drawWires() {
+  document.querySelectorAll(".graph").forEach(graph => {
+    const root = graph.querySelector(".wires"), base = graph.getBoundingClientRect();
+    const nodes = [...graph.querySelectorAll(".node")], paths = [];
+    nodes.slice(1).forEach((node, i) => {
+      const a = nodes[i].getBoundingClientRect(), b = node.getBoundingClientRect();
+      const out = nodes[i].querySelector(".slot.out");
+      let d;
+      if (b.left > a.right) {  // Side by side: from the right dot to the left dot.
+        const middle = slot => slot.getBoundingClientRect().top - base.top + 10;
+        const x1 = a.right - base.left, x2 = b.left - base.left, bend = (x2 - x1) / 2;
+        const y1 = middle(out), y2 = middle(node.querySelector(".slot"));
+        d = `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
+      } else {  // Stacked on a narrow screen: straight down.
+        const x = a.left - base.left + a.width / 2;
+        d = `M${x},${a.bottom - base.top} V${b.top - base.top}`;
+      }
+      const kind = ["image", "scores"].find(name => out.classList.contains(name)) || "";
+      paths.push(svg("path", {d, class: kind + (node.classList.contains("active") ? " flowing" : "")}));
+    });
+    root.replaceChildren(...paths);
+  });
+}
+const resized = new ResizeObserver(drawWires);
+document.querySelectorAll(".graph, .graph > .node").forEach(node => resized.observe(node));
+
+function showStage(stage) {
+  let changed = false;
+  document.querySelectorAll("[data-stage]").forEach(node => {
+    const active = node.dataset.stage === stage;
+    if (node.classList.contains("active") !== active) { node.classList.toggle("active", active); changed = true; }
+  });
+  if (changed) drawWires();
 }
 
 /* Progress of the running job */
@@ -271,7 +407,7 @@ function resultView(r) {
   const right = Math.round(r.validation.accuracy * r.validation.samples);
   const use = el("button", "Use this model", "main");
   use.type = "button";
-  use.onclick = () => { $("model").value = r.model; aboutModel(); $("identifyTitle").scrollIntoView({behavior: "smooth"}); };
+  use.onclick = () => { $("model").value = r.model; aboutModel(); $("identifyTitle").scrollIntoView({behavior: calm ? "auto" : "smooth"}); };
   return [
     el("p", `Test: ${correct} of ${r.test.samples} correct (${percent(r.test.accuracy)})`, "answer"),
     el("p", `Validation: ${right} of ${r.validation.samples} correct (${percent(r.validation.accuracy)}). The model from epoch ${r.epoch} was kept.`),
@@ -287,6 +423,9 @@ function resultView(r) {
 
 function showJob(job) {
   $("job").hidden = !job.title;
+  showStage(job.running ? job.stage : "");
+  const place = $(job.title === "Set up" ? "setupJob" : "trainJob");
+  if ($("job").parentNode !== place) place.append($("job"));
   if (!job.title) return;
   const ended = !job.running;
   setText("jobTitle", job.title);
@@ -313,7 +452,17 @@ function showJob(job) {
 
 function aboutModel() {
   const model = state && state.models.find(m => m.name === $("model").value);
-  setText("about", model ? `This model knows only these ${model.classes.length} species: ${model.classes.join(", ")}.` : "");
+  const known = model ? model.classes.join() : "";
+  if ($("about").dataset.key !== known) {
+    $("about").dataset.key = known;
+    $("about").hidden = !model;
+    $("about").firstChild.textContent = model ? `Knows only ${model.classes.length} species` : "";
+    $("about").lastChild.replaceChildren(...(model ? model.classes : []).map(name => {
+      const item = el("li");
+      item.append(...bothNames(name, state.english[name]));
+      return item;
+    }));
+  }
   const why = !state ? "" : !state.built ? "Set up the program first." : !model ? "There is no model yet."
     : !model.ready ? "Download the encoder first." : !photo ? "Choose a photo first." : "";
   setText("why", busy ? "" : why);
@@ -335,7 +484,7 @@ async function refresh() {
     if (select.dataset.list !== names.join()) {
       const chosen = select.value;
       select.dataset.list = names.join();
-      select.replaceChildren(...names.map(m => new Option(m === "models/first" ? "First model (10 species)" : m, m)));
+      select.replaceChildren(...names.map(m => new Option(m === "models/first" ? "First model" : m, m)));
       if (names.includes(chosen)) select.value = chosen;
     }
     const field = $("train").elements.name;
@@ -366,6 +515,8 @@ function choose(file, from) {
   $("preview").hidden = !photo;
   if (photo) $("preview").src = URL.createObjectURL(photo);
   $("preview").alt = sample ? `Museum photo ${sample.file}` : "The photo you chose";
+  setText("chosen", !photo ? "One ant, seen from the side, filling most of the photo, works best."
+    : sample ? `Museum photo ${sample.file}` : photo.name);
   $("credit").hidden = !sample;
   if (sample) {
     const link = el("a", "specimen page");
@@ -418,6 +569,8 @@ $("predict").onsubmit = async event => {
   const query = new URLSearchParams({file: asked.name, model: $("model").value, device: $("pdevice").value, threshold: limit});
   busy = true; aboutModel();
   $("answer").replaceChildren(el("p", "Looking at the photo…"));
+  const node = $("resultNode").getBoundingClientRect();
+  if (node.top > innerHeight - 120) $("resultNode").scrollIntoView({behavior: calm ? "auto" : "smooth"});
   const result = await post("/predict?" + query, asked);
   busy = false; aboutModel();
   if (photo !== asked) return;  // Another photo was chosen in the meantime.
@@ -428,15 +581,14 @@ $("predict").onsubmit = async event => {
     fill.style.width = percent(c.score); mark.style.left = percent(limit);
     track.append(fill, mark);
     const name = el("span");
-    name.append(el("em", c.scientific_name));
-    if (c.english_name) name.append(` (${c.english_name})`);
-    item.append(name, track, el("span", percent(c.score), "num"));
+    name.append(...bothNames(c.scientific_name, c.english_name));
+    item.append(name, el("span", percent(c.score), "num"), track);
     bars.append(item);
   });
   const best = result.candidates[0].scientific_name;
-  $("answer").replaceChildren(
-    el("p", result.accepted ? best : "Not sure", "answer"),
-    ...(result.english_name ? [el("p", `English name: ${result.english_name}`)] : []),
+  const title = el("p", undefined, "answer");
+  title.append(...(result.accepted ? bothNames(best, result.english_name) : ["Not sure"]));
+  $("answer").replaceChildren(title,
     el("p", result.accepted ? `Score ${percent(result.score)}.`
       : `The best match is ${best} with ${percent(result.score)}, below your limit of ${percent(limit)}.`),
     ...(from ? [el("p", `Museum label: ${from.species}. ` + (!known.includes(from.species) ? "This model does not know that species."
@@ -466,8 +618,7 @@ $("train").elements.data.oninput = () => $("checked").replaceChildren();
 $("train").onsubmit = async event => {
   event.preventDefault();
   if (await post("/train", JSON.stringify(Object.fromEntries(new FormData(event.target))))) {
-    $("job").hidden = false;
-    $("job").scrollIntoView({behavior: "smooth"});
+    $("trainTitle").scrollIntoView({behavior: calm ? "auto" : "smooth"});
   }
 };
 refresh();

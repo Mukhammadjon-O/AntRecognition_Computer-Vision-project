@@ -195,6 +195,11 @@ def list_models():
     return models
 
 
+def english_names():
+    with open(ROOT / "data" / "english_names.csv", newline="", encoding="utf-8") as handle:
+        return {row["species"]: row["english_name"] for row in csv.DictReader(handle)}
+
+
 def list_samples():
     """Held-out test photos the user can try, with the credit their licence requires."""
     with open(SAMPLES / "labels.csv", newline="", encoding="utf-8") as handle:
@@ -500,6 +505,7 @@ class Handler(BaseHTTPRequestHandler):
                     "outdated": built and outdated(),
                     "encoder": DEFAULT_ENCODER.is_file(),
                     "models": list_models(),
+                    "english": english_names(),
                     "next_run": next_run_name(),
                     "job": {
                         "running": JOB.running,

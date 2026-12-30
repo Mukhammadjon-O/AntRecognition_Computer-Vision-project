@@ -12,9 +12,11 @@ python webui/app.py
 
 Use `python3` on Linux. The page opens at <http://127.0.0.1:8765>; `--port` changes the port and `--no-browser` stops it from opening by itself. It accepts connections from your own computer only.
 
+The page shows the steps of the program as boxes joined by wires. The steps are fixed, so the wires cannot be moved, but the settings of each step can be changed inside its box. On a narrow screen the boxes stand one below the other.
+
 1. **Set up** builds the program and downloads the encoder. This is needed once, and again after the Rust source changes. For a GPU build, tick the NVIDIA box; see [RTX 2050](#rtx-2050) for what it requires.
 2. **Identify an ant** takes your own photo or one of the 50 test photos and shows the score of each species.
-3. **Train your own model** takes a folder of photos. **Check photos** counts the photos and specimens of each species before you start. During training the page shows progress and the loss after each epoch, and at the end the validation and test results. The full log gives the time each step took.
+3. **Train your own model** takes a folder of photos. **Check photos** counts the photos and specimens of each species before you start. During training the running step gets a yellow border and the page shows progress and the loss after each epoch, and at the end the validation and test results. The full log gives the time each step took.
 
 Cancelling a run, or stopping the server with Ctrl+C, stops the running step and removes the unfinished run.
 
@@ -117,7 +119,7 @@ cargo test --locked
 python -m unittest discover -s webui
 ```
 
-The tests cover specimen-level splitting, reproducibility, rejection of leakage and duplicates, image preprocessing, a known confusion matrix, softmax stability, training and reloading a head on synthetic data, a damaged cache, refusal to overwrite a run folder and the released model's test set. The web interface tests cover folder and CSV reading, progress, cancelling and refusing requests from other websites.
+The tests cover specimen-level splitting, reproducibility, rejection of leakage and duplicates, image preprocessing, a known confusion matrix, softmax stability, training and reloading a head on synthetic data, a damaged cache, refusal to overwrite a run folder and the released model's test set. The web interface tests cover folder and CSV reading, progress, cancelling and refusing requests from other websites. The tests in `webui/test_page.py` open the page in a real browser at several widths and check its settings, labels and messages. They are skipped unless Playwright is installed: `pip install playwright`, then `playwright install chromium`.
 
 A separate integration test uses the real pretrained encoder with synthetic images. It is skipped by default so that `cargo test` needs no download.
 
