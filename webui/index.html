@@ -427,12 +427,16 @@ $("predict").onsubmit = async event => {
     const item = el("li"), track = el("div", undefined, "track"), fill = el("div", undefined, "fill"), mark = el("div", undefined, "limit");
     fill.style.width = percent(c.score); mark.style.left = percent(limit);
     track.append(fill, mark);
-    item.append(el("em", c.scientific_name), track, el("span", percent(c.score), "num"));
+    const name = el("span");
+    name.append(el("em", c.scientific_name));
+    if (c.english_name) name.append(` (${c.english_name})`);
+    item.append(name, track, el("span", percent(c.score), "num"));
     bars.append(item);
   });
   const best = result.candidates[0].scientific_name;
   $("answer").replaceChildren(
     el("p", result.accepted ? best : "Not sure", "answer"),
+    ...(result.english_name ? [el("p", `English name: ${result.english_name}`)] : []),
     el("p", result.accepted ? `Score ${percent(result.score)}.`
       : `The best match is ${best} with ${percent(result.score)}, below your limit of ${percent(limit)}.`),
     ...(from ? [el("p", `Museum label: ${from.species}. ` + (!known.includes(from.species) ? "This model does not know that species."

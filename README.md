@@ -1,6 +1,6 @@
 # AntRecognition
 
-A program that names the species of an ant from a side-view close-up photo. It is written in Rust, with a small web interface in Python.
+A program that names the species of an ant from a side-view close-up photo. It gives the Latin name, and the English name where one is established. It is written in Rust, with a small web interface in Python.
 
 <img src="test-images/ant_001.png" width="320" alt="Side view of a pinned Diacamma rugosum ant">
 
@@ -78,7 +78,7 @@ See [setup](docs/setup.md) for the command line, Windows, Linux and NVIDIA GPU b
 
 **GPT-6.2 Astra and GPT-6.3 Astra (OpenAI)** wrote the Rust code and trained the model in `models/first/`.
 
-**Claude (Anthropic)** reviewed the project, translated the documentation from Russian to English, built the web interface in `webui/`, fixed bugs in the Rust code and the interface and drafted this README and the files in `docs/`.
+**Claude (Anthropic)** reviewed the project, translated the documentation from Russian to English, built the web interface in `webui/`, added the English species names, fixed bugs in the Rust code and the interface and drafted this README and the files in `docs/`.
 
 **My own work:** I chose the species and photos and split them into training, validation and test sets. I have not trained the model myself yet; I will do that.
 

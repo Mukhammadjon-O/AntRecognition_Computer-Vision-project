@@ -37,7 +37,7 @@ def binary():
 def outdated():
     """True if the Rust source changed after the program was built."""
     built = binary().stat().st_mtime
-    return any(p.stat().st_mtime > built for p in (ROOT / "src").glob("*.rs"))
+    return any(p.stat().st_mtime > built for p in [*(ROOT / "src").glob("*.rs"), ROOT / "data" / "english_names.csv"])
 
 
 def scan_folder(folder):

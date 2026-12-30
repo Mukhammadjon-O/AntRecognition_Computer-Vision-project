@@ -34,3 +34,7 @@ Splits are stratified by species at the specimen or session level, about 70/15/1
 Exact duplicate files and decoded RGB pixels are rejected. Resizing, rotation, compression or cropping can get past that check, so look for such copies by hand before splitting.
 
 If labels or images change, create a new manifest and cache and retrain the head. Do not reorder the classes in `cache.json` or `model.json`: the order defines the meaning of the network's outputs.
+
+## English names
+
+[english_names.csv](english_names.csv) lists an English common name and its source for four of the ten species: *Camponotus maculatus*, *Cardiocondyla emeryi*, *Pheidole megacephala* and *Tapinoma melanocephalum*. For the other six no established name was found, so only the Latin name is shown. The file is built into the program; rebuild after editing it.

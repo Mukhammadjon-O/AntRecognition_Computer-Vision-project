@@ -1,6 +1,7 @@
 use crate::data;
 use crate::features::{self, CacheMetadata, FeatureStore, DIM, PIPELINE, SIZE};
 use crate::metrics::{self, Metrics};
+use crate::names;
 use anyhow::{ensure, Result};
 use candle_core::{DType, Device, Module, Var};
 use candle_nn::{Linear, Optimizer, ParamsAdamW, VarBuilder};
@@ -240,6 +241,7 @@ pub fn evaluate(cache: &Path, model: &Path, split: &str, batch: usize) -> Result
 #[derive(Serialize)]
 pub struct Candidate {
     pub scientific_name: String,
+    pub english_name: Option<String>,
     pub score: f32,
 }
 
@@ -247,6 +249,7 @@ pub struct Candidate {
 pub struct Prediction {
     pub accepted: bool,
     pub scientific_name: Option<String>,
+    pub english_name: Option<String>,
     pub score: f32,
     pub threshold: f32,
     pub candidates: Vec<Candidate>,
@@ -275,6 +278,7 @@ pub fn predict(
     Ok(Prediction {
         accepted,
         scientific_name: accepted.then(|| metadata.classes[best].clone()),
+        english_name: names::english(&metadata.classes[best]).filter(|_| accepted),
         score: scores[best],
         threshold,
         candidates: order
@@ -282,6 +286,7 @@ pub fn predict(
             .take(top_k)
             .map(|i| Candidate {
                 scientific_name: metadata.classes[i].clone(),
+                english_name: names::english(&metadata.classes[i]),
                 score: scores[i],
             })
             .collect(),
