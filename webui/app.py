@@ -57,8 +57,8 @@ def scan_folder(folder):
                 continue
             photos = sorted(entry.rglob("*")) if entry.is_dir() else [entry]
             for photo in photos:
-                if photo.name.startswith("."):
-                    continue
+                if any(part.startswith(".") for part in photo.relative_to(species).parts):
+                    continue  # Hidden files, and thumbnails in hidden folders.
                 if photo.is_file() and photo.suffix.lower() in IMAGE_TYPES:
                     rows.append(
                         {
@@ -90,6 +90,9 @@ def read_manifest(manifest):
         rows = list(reader)
     if not rows:
         raise ValueError("The CSV has no photos")
+    for row in rows:  # The program ignores stray spaces too.
+        for key in ("species", "specimen_id"):
+            row[key] = (row[key] or "").strip()
     return rows
 
 
@@ -166,7 +169,12 @@ def model_dirs():
     found = [ROOT / "models" / "first"]
     if RUNS.is_dir():
         found += sorted(p / "model" for p in RUNS.iterdir())
-    return [p.relative_to(ROOT).as_posix() for p in found if (p / "model.json").is_file()]
+    # Training saves a model after each better epoch; offer it only once training ends.
+    return [
+        p.relative_to(ROOT).as_posix()
+        for p in found
+        if p != JOB.unfinished and (p / "model.json").is_file()
+    ]
 
 
 def model_path(name):
@@ -221,6 +229,7 @@ class Job:
         self.stage = ""
         self.done = self.total = 0
         self.epochs = []
+        self.unfinished = None  # Model folder that is still being trained.
 
     def start(self, title, work):
         with self.lock:
@@ -229,6 +238,7 @@ class Job:
             self.running, self.title, self.log = True, title, []
             self.result, self.error, self.cancelled = None, None, False
             self.stage, self.done, self.total, self.epochs = "", 0, 0, []
+            self.unfinished = None
             self.thread = threading.Thread(target=self._run, args=(work,), daemon=True)
             self.thread.start()
 
@@ -278,15 +288,20 @@ class Job:
                     errors="replace",
                     **group,
                 )
-            last = ""
+            last = problem = ""
             with self.process.stderr if capture else self.process.stdout as stream:
                 for line in stream:
                     last = line.strip() or last
+                    if line.startswith("Error: "):
+                        problem = line[len("Error: ") :].strip()
                     self.write(line.rstrip())
             code = self.process.wait()
             if self.cancelled:
                 raise RuntimeError("Cancelled")
             if code:
+                # ant-cv names the file first and gives the cause on the last line.
+                if problem:
+                    last = problem if last == f"Error: {problem}" else f"{problem} ({last})"
                 raise RuntimeError(f"{stage} failed. {last}")
             self.write(f"{stage}: {time.monotonic() - began:.1f} s")
             out.seek(0)
@@ -364,11 +379,12 @@ def start_train(form):
 
     def work(job):
         target.mkdir(parents=True)
+        job.unfinished = target / "model"
         try:
             return train_in(job)
         except Exception:
-            # Keep a run that already saved a model; remove anything else half-made.
-            if not (target / "model" / "model.json").is_file():
+            # Keep a fully trained model if only testing failed; remove anything half-made.
+            if job.unfinished:
                 shutil.rmtree(target, ignore_errors=True)
             raise
 
@@ -404,6 +420,7 @@ def start_train(form):
             + ["--patience", patience, "--learning-rate", rate, "--batch", batch, "--seed", seed],
             total=epochs,
         )
+        job.unfinished = None
         metrics = json.loads(
             job.step(
                 "Testing",
@@ -444,7 +461,8 @@ def predict(model, device, threshold, data, suffix):
             timeout=300,
         )
     if done.returncode:
-        raise ValueError(done.stderr.strip() or "Prediction failed")
+        message = done.stderr.strip().replace(str(image), "the photo")
+        raise ValueError(message or "Prediction failed")
     return json.loads(done.stdout)
 
 
@@ -572,8 +590,10 @@ def main():
     print(f"Open {address} in your browser. Press Ctrl+C to stop.", flush=True)
     # Closing the terminal should also stop a running job and clean up after it.
     for name in ("SIGTERM", "SIGHUP"):
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), interrupt)
+        number = getattr(signal, name, None)
+        # nohup ignores SIGHUP so that a long run survives closing the terminal.
+        if number and signal.getsignal(number) != signal.SIG_IGN:
+            signal.signal(number, interrupt)
     if not args.no_browser:
         threading.Thread(target=webbrowser.open, args=(address,), daemon=True).start()
     try:

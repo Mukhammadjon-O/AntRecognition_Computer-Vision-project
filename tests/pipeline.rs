@@ -99,6 +99,74 @@ fn leakage_duplicates_and_changed_images_are_rejected() {
 }
 
 #[test]
+fn stray_spaces_and_uppercase_hashes_in_a_manifest_are_harmless() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut rows = samples(temp.path());
+    rows[0].species += " ";
+    rows[0].specimen_id += " ";
+    rows[0].sha256 = data::digest(&rows[0].path).unwrap().to_uppercase();
+    let manifest = temp.path().join("raw.csv");
+    let mut writer = csv::Writer::from_path(&manifest).unwrap();
+    for row in &rows {
+        writer.serialize(row).unwrap();
+    }
+    writer.flush().unwrap();
+    let mut read = data::read_manifest(&manifest).unwrap();
+    assert_eq!(read[0].specimen_id, read[1].specimen_id);
+    data::assign_splits(&mut read, 42).unwrap();
+    assert_eq!(read[0].split, read[1].split);
+    assert_eq!(data::audit(&mut read, true).unwrap().len(), 2);
+}
+
+#[test]
+fn a_damaged_photo_is_named_in_the_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("broken.png");
+    RgbImage::from_fn(64, 64, |x, y| Rgb([x as u8, y as u8, (x * y) as u8]))
+        .save(&path)
+        .unwrap();
+    let bytes = fs::read(&path).unwrap();
+    fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
+    let error = features::decode(&path).unwrap_err();
+    assert!(error.to_string().contains("broken.png"));
+}
+
+#[test]
+fn transparent_photos_are_refused_but_opaque_alpha_is_fine() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("cutout.png");
+    let mut image = image::RgbaImage::from_pixel(16, 16, image::Rgba([90, 60, 30, 255]));
+    image.save(&path).unwrap();
+    assert_eq!(
+        features::decode(&path).unwrap().get_pixel(0, 0),
+        &Rgb([90, 60, 30])
+    );
+    image.put_pixel(0, 0, image::Rgba([0, 0, 0, 0]));
+    image.save(&path).unwrap();
+    let error = format!("{:#}", features::decode(&path).unwrap_err());
+    assert!(error.contains("transparent"), "{error}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn failed_prepare_leaves_no_manifest() {
+    use std::os::unix::ffi::OsStrExt;
+    let temp = tempfile::tempdir().unwrap();
+    // A folder name that is not UTF-8 cannot be written to the manifest.
+    let folder = temp.path().join(std::ffi::OsStr::from_bytes(b"photos\xff"));
+    fs::create_dir(&folder).unwrap();
+    let mut text = String::from("path,species,specimen_id\n");
+    for row in samples(&folder) {
+        let name = row.path.file_name().unwrap().to_str().unwrap();
+        text += &format!("{name},{},{}\n", row.species, row.specimen_id);
+    }
+    fs::write(folder.join("raw.csv"), text).unwrap();
+    let output = temp.path().join("manifest.csv");
+    assert!(data::prepare(&folder.join("raw.csv"), &output, 42).is_err());
+    assert!(!output.exists());
+}
+
+#[test]
 fn preprocessing_preserves_geometry_and_flips_consistently() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("wide.png");
@@ -185,7 +253,7 @@ fn ten_class_head_trains_reloads_and_detects_corrupted_cache() {
     }
     drop(file);
     let metadata = CacheMetadata {
-        version: env!("CARGO_PKG_VERSION").into(),
+        version: features::FORMAT_VERSION.into(),
         architecture: "resnet18-imagenet-frozen".into(),
         preprocessing: PIPELINE.into(),
         dimension: DIM,

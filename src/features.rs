@@ -36,17 +36,25 @@ pub struct CacheMetadata {
 }
 
 pub fn decode(path: &Path) -> Result<RgbImage> {
+    // Every error names the photo: a dataset has too many to search by hand.
+    decode_file(path).with_context(|| format!("Cannot decode {}", path.display()))
+}
+
+fn decode_file(path: &Path) -> Result<RgbImage> {
     let mut limits = Limits::default();
     limits.max_image_width = Some(8192);
     limits.max_image_height = Some(8192);
     limits.max_alloc = Some(128 * 1024 * 1024);
     let mut reader = ImageReader::open(path)?.with_guessed_format()?;
     reader.limits(limits);
-    let mut decoder = reader
-        .into_decoder()
-        .with_context(|| format!("Cannot decode {}", path.display()))?;
+    let mut decoder = reader.into_decoder()?;
     let orientation = decoder.orientation()?;
     let mut image = image::DynamicImage::from_decoder(decoder)?;
+    // Dropping the transparency would show the model colours nobody can see.
+    ensure!(
+        !image.color().has_alpha() || image.to_rgba8().pixels().all(|p| p[3] == 255),
+        "The photo has transparent areas. Save it on a plain background first"
+    );
     image.apply_orientation(orientation);
     Ok(image.to_rgb8())
 }

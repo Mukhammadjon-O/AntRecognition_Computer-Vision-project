@@ -7,6 +7,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 import app
 
@@ -24,6 +25,7 @@ class ScanFolderTest(unittest.TestCase):
             root = Path(temp)
             make(root, "A_a/1.jpg", "A_a/2.png", "A_a/ant3/side.jpg", "A_a/ant3/head.jpg")
             make(root, "B_b/1.jpg", "B_b/2.jpg", "B_b/3.webp", "B_b/notes.txt", "A_a/ant3/._side.jpg")
+            make(root, "A_a/ant3/.thumbnails/side.jpg")
             rows = app.scan_folder(root)
             self.assertEqual(len(rows), 7)
             self.assertEqual({r["species"] for r in rows}, {"A a", "B b"})
@@ -96,6 +98,72 @@ class JobTest(unittest.TestCase):
         job.start("Test", lambda j: j.step("Saving", [sys.executable, "-c", code]))
         job.thread.join(20)
         self.assertEqual(job.error, "Saving failed. disk is full")
+
+    def test_failure_names_the_file_and_the_cause(self):
+        job = app.Job()
+        code = "import sys; sys.exit('Error: Image missing: a.jpg\\n\\nCaused by:\\n    No such file')"
+        job.start("Test", lambda j: j.step("Checking", [sys.executable, "-c", code]))
+        job.thread.join(20)
+        self.assertEqual(job.error, "Checking failed. Image missing: a.jpg (No such file)")
+
+
+class TrainTest(unittest.TestCase):
+    # Stands in for ant-cv: saves a model after the first epoch, like the real one.
+    PROGRAM = (
+        "import pathlib, sys, time\n"
+        "if 'train' in sys.argv:\n"
+        "    out = pathlib.Path(sys.argv[sys.argv.index('--output') + 1])\n"
+        "    out.mkdir()\n"
+        "    (out / 'model.json').write_text('{}')\n"
+        "    print('epoch=1 train_loss=1 val_loss=1 macro_f1=0.1', flush=True)\n"
+        "    if WAIT: time.sleep(60)\n"
+        "if 'evaluate' in sys.argv: sys.exit('no test')\n"
+    )
+
+    def train(self, root, wait):
+        make(root, "encoder", *(f"ants/{s}/{i}.jpg" for s in "AB" for i in range(3)))
+        program = root / "program.py"
+        program.write_text(self.PROGRAM.replace("WAIT", str(wait)), encoding="utf-8")
+        step = app.Job.step
+
+        def fake(job, stage, args, **options):
+            return step(job, stage, [sys.executable, program, *args[1:]], **options)
+
+        for name, value in {
+            "ROOT": root,
+            "RUNS": root / "runs",
+            "DEFAULT_ENCODER": root / "encoder",
+            "need_binary": lambda: "ant-cv",
+            "JOB": app.Job(),
+        }.items():
+            patch = mock.patch.object(app, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        patch = mock.patch.object(app.Job, "step", fake)
+        patch.start()
+        self.addCleanup(patch.stop)
+        app.start_train({"name": "r", "data": str(root / "ants")})
+
+    def test_cancelled_training_leaves_no_model(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            self.train(root, wait=True)
+            limit = time.monotonic() + 20
+            while not app.JOB.epochs and time.monotonic() < limit:
+                time.sleep(0.05)
+            self.assertTrue((root / "runs" / "r" / "model" / "model.json").is_file())
+            self.assertEqual(app.model_dirs(), [])
+            app.JOB.stop()
+            self.assertEqual(app.JOB.error, "Cancelled")
+            self.assertFalse((root / "runs" / "r").exists())
+
+    def test_trained_model_survives_a_failed_test(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            self.train(root, wait=False)
+            app.JOB.thread.join(30)
+            self.assertEqual(app.JOB.error, "Testing failed. no test")
+            self.assertEqual(app.model_dirs(), ["runs/r/model"])
 
 
 class ServerTest(unittest.TestCase):

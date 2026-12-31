@@ -25,7 +25,7 @@ Running `setup --training` from the project root downloads the originals from th
 
 Start with comparable photos of workers. Exclude uncertain species identifications, unreadable shots and photos where a name label gives the class away. Credits, specimen pages and GBIF records are kept in the manifest, cache and test export.
 
-Formats: JPEG, PNG and WebP. Convert images with transparency to RGB on a suitable neutral background first. The decoder applies EXIF orientation. Images may be at most 8192 × 8192, with decoder allocations limited to 128 MiB.
+Formats: JPEG, PNG and WebP. Photos with transparent areas are refused, so save them on a plain neutral background first. The decoder applies EXIF orientation. Images may be at most 8192 × 8192. Larger photos than 512 × 512 are fine, because every photo is shrunk to fit. Decoding one of the maximum size takes about 200 MB of memory, or more with an alpha channel or 16-bit colour.
 
 All views of one specimen get one `specimen_id`. If the specimen is unknown, group by shooting series. Several specimens sharing a label, background or session may need a larger group.
 

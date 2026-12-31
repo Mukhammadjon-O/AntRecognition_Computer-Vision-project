@@ -27,7 +27,7 @@ cargo run --release --locked -- export-test --manifest data/first.csv --output t
 7. Stop early when validation stops improving. The first run used a patience of 18 and at most 100 epochs; the CLI defaults are 7 and 40. The test set plays no part in choosing the checkpoint.
 8. For a new photo, repeat the preprocessing and feature extraction, load the best head and print the top-5 softmax scores as JSON.
 
-This classifies one ant that is already isolated in the frame. The photos must be detailed enough to tell species apart: sharp macro shots, preferably of the same caste and from similar angles. Photos with several insects need the ant to be cut out first.
+This classifies one ant that is already isolated in the frame. The photos must be detailed enough to tell species apart: sharp macro shots, preferably of the same caste and from similar angles. Photos with several insects need the ant to be cut out first and saved on a plain background, not a transparent one.
 
 ## Laptop settings
 
@@ -47,7 +47,7 @@ This classifies one ant that is already isolated in the frame. The photos must b
 
 With 10 species the head has 5130 trainable parameters. For 10,000 source photos, 7000 of them in train, the cache with mirrored copies takes about 33.2 MiB plus JSON metadata. The encoder takes about 45 MiB and is copied into the cache and model folders so that results are portable and work offline.
 
-RAM holds the current batch of photos, the encoder weights and the manifest and cache metadata, which grows with the dataset. Photos and features are never all loaded at once. The decoder is limited to 8192 pixels per side and 128 MiB of allocations. If you run out of VRAM, use an encoder batch of 1.
+RAM holds the current batch of photos, the encoder weights and the manifest and cache metadata, which grows with the dataset. Photos and features are never all loaded at once. Photos may have up to 8192 pixels per side; decoding one that large takes about 200 MB, or more with an alpha channel or 16-bit colour. If you run out of VRAM, use an encoder batch of 1.
 
 Saving features avoids repeating encoder passes in later epochs. The trade-off is that this version does not fine-tune the convolutional layers. ResNet-18 was chosen as a ready, verifiable Rust encoder with compatible pretrained weights. Its accuracy gain and running time on this laptop have not been measured.
 

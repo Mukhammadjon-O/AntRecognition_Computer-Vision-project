@@ -271,7 +271,7 @@ function resultView(r) {
   const right = Math.round(r.validation.accuracy * r.validation.samples);
   const use = el("button", "Use this model", "main");
   use.type = "button";
-  use.onclick = () => { $("model").value = r.model; aboutModel(); $("identifyTitle").scrollIntoView({behavior: "smooth"}); };
+  use.onclick = () => { $("model").value = r.model; $("model").onchange(); $("identifyTitle").scrollIntoView({behavior: "smooth"}); };
   return [
     el("p", `Test: ${correct} of ${r.test.samples} correct (${percent(r.test.accuracy)})`, "answer"),
     el("p", `Validation: ${right} of ${r.validation.samples} correct (${percent(r.validation.accuracy)}). The model from epoch ${r.epoch} was kept.`),
@@ -310,6 +310,12 @@ function showJob(job) {
 }
 
 /* Page state */
+
+// The browser cannot point at a wrong value inside closed options, so open them.
+document.addEventListener("invalid", event => {
+  const box = event.target.closest("details");
+  if (box) box.open = true;
+}, true);
 
 function aboutModel() {
   const model = state && state.models.find(m => m.name === $("model").value);
@@ -414,13 +420,13 @@ $("predict").onsubmit = async event => {
   event.preventDefault();
   if ($("identify").disabled) return;
   const known = state.models.find(m => m.name === $("model").value).classes;
-  const asked = photo, from = sample, limit = Number($("threshold").value);
-  const query = new URLSearchParams({file: asked.name, model: $("model").value, device: $("pdevice").value, threshold: limit});
+  const asked = photo, from = sample, model = $("model").value, limit = Number($("threshold").value);
+  const query = new URLSearchParams({file: asked.name, model, device: $("pdevice").value, threshold: limit});
   busy = true; aboutModel();
   $("answer").replaceChildren(el("p", "Looking at the photo…"));
   const result = await post("/predict?" + query, asked);
   busy = false; aboutModel();
-  if (photo !== asked) return;  // Another photo was chosen in the meantime.
+  if (photo !== asked || $("model").value !== model) return;  // Another photo or model was chosen in the meantime.
   if (!result) { $("answer").replaceChildren(); return; }
   const bars = el("ul", undefined, "bars");
   result.candidates.forEach(c => {

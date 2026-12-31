@@ -48,13 +48,23 @@ pub fn read_manifest(path: &Path) -> Result<Vec<Sample>> {
     let mut samples = Vec::new();
     for record in reader.deserialize() {
         let mut sample: Sample = record?;
+        // A stray space must not create a second species, or hide that two
+        // photos show the same specimen.
+        for field in [
+            &mut sample.species,
+            &mut sample.specimen_id,
+            &mut sample.split,
+            &mut sample.sha256,
+        ] {
+            *field = field.trim().to_owned();
+        }
         if sample.path.is_relative() {
             sample.path = base.join(&sample.path);
         }
         sample.path = fs::canonicalize(&sample.path)
             .with_context(|| format!("Image missing: {}", sample.path.display()))?;
         ensure!(
-            !sample.species.trim().is_empty() && !sample.specimen_id.trim().is_empty(),
+            !sample.species.is_empty() && !sample.specimen_id.is_empty(),
             "species and specimen_id must be nonempty"
         );
         samples.push(sample);
@@ -93,7 +103,7 @@ pub fn audit(samples: &mut [Sample], require_splits: bool) -> Result<Vec<String>
         }
         let hash = digest(&sample.path)?;
         ensure!(
-            sample.sha256.is_empty() || sample.sha256 == hash,
+            sample.sha256.is_empty() || sample.sha256.eq_ignore_ascii_case(&hash),
             "Image changed after preparation: {}",
             sample.path.display()
         );
@@ -184,12 +194,18 @@ pub fn prepare(input: &Path, output: &Path, seed: u64) -> Result<()> {
     );
     let mut samples = read_manifest(input)?;
     assign_splits(&mut samples, seed)?;
-    let mut writer = csv::Writer::from_path(output)?;
-    for sample in samples {
-        writer.serialize(sample)?;
-    }
-    writer.flush()?;
-    Ok(())
+    let write = || -> Result<()> {
+        let mut writer = csv::Writer::from_path(output)?;
+        for sample in samples {
+            writer.serialize(sample)?;
+        }
+        writer.flush()?;
+        Ok(())
+    };
+    write().inspect_err(|_| {
+        // Half a manifest would look like a complete one and block a retry.
+        let _ = fs::remove_file(output);
+    })
 }
 
 pub fn in_new_directory<T>(path: &Path, work: impl FnOnce() -> Result<T>) -> Result<T> {

@@ -1,8 +1,7 @@
 use crate::data::{digest, Sample};
 use anyhow::{ensure, Context, Result};
 use sha2::{Digest, Sha256};
-use std::fs::{self, File};
-use std::io::Write;
+use std::fs;
 use std::path::Path;
 use std::process::Command;
 
@@ -26,8 +25,13 @@ fn fetch(url: &str, path: &Path, sha256: &str) -> Result<()> {
             "=https",
             "--retry",
             "3",
-            "--max-time",
-            "180",
+            "--connect-timeout",
+            "30",
+            // Give up on a stalled download, not on a slow one.
+            "--speed-limit",
+            "1000",
+            "--speed-time",
+            "60",
             url,
         ])
         .output()
@@ -41,8 +45,14 @@ fn fetch(url: &str, path: &Path, sha256: &str) -> Result<()> {
         format!("{:x}", Sha256::digest(&output.stdout)) == sha256,
         "Unexpected content at {url}"
     );
-    File::create_new(path)?.write_all(&output.stdout)?;
-    Ok(())
+    // Rename a complete file into place, so a full disk cannot leave half of one.
+    let partial = path.with_extension("part");
+    fs::write(&partial, &output.stdout)
+        .and_then(|()| fs::rename(&partial, path))
+        .inspect_err(|_| {
+            let _ = fs::remove_file(&partial);
+        })
+        .with_context(|| format!("Cannot save {}", path.display()))
 }
 
 pub fn setup(training: bool) -> Result<()> {
