@@ -349,9 +349,8 @@ def start_train(form):
     target = run_dir(form.get("name"))
     if target.exists():
         raise ValueError("That run name is already used. Choose a new one.")
-    encoder = Path(form.get("encoder") or DEFAULT_ENCODER).expanduser().resolve()
-    if not encoder.is_file():
-        raise ValueError(f"Encoder weights not found: {encoder}. Use the Set up button first.")
+    if not DEFAULT_ENCODER.is_file():
+        raise ValueError("The encoder is not downloaded yet. Use the Set up button first.")
     source, rows = read_source(form.get("data"))
     split_already = has_splits(rows)
     device = device_of(form)
@@ -395,7 +394,7 @@ def start_train(form):
         job.step(
             "Reading the photos",
             base
-            + ["cache", "--manifest", manifest, "--weights", encoder, "--output", cache]
+            + ["cache", "--manifest", manifest, "--weights", DEFAULT_ENCODER, "--output", cache]
             + ["--device", device, "--batch", encoder_batch],
         )
         job.step(

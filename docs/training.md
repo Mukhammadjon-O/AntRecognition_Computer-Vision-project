@@ -87,7 +87,7 @@ A model folder contains `head.safetensors`, `encoder.safetensors`, `model.json`,
 
 Metrics are loss, accuracy, balanced accuracy, macro-F1, per-class F1 and a confusion matrix. Class order is in `model.json`. Matrix rows are true labels and columns are predictions.
 
-The 0.6 threshold is a starting heuristic that should only be tuned on validation data. Below it the JSON has `accepted: false` and `scientific_name: null` but keeps the candidates. A softmax score is not a calibrated probability, and the threshold does not guarantee that unknown species or ant-free photos are rejected. Latin names come from the dataset labels. English names and a taxonomy database belong to a later stage of the project.
+The 0.6 threshold is a starting heuristic that should only be tuned on validation data. Below it the JSON has `accepted: false` and `scientific_name: null` but keeps the candidates. A softmax score is not a calibrated probability, and the threshold does not guarantee that unknown species or ant-free photos are rejected. Latin names come from the dataset labels. English names come from [english_names.csv](../data/english_names.csv).
 
 ## Timing on a laptop
 
