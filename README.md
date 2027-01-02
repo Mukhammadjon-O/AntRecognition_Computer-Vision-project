@@ -80,7 +80,7 @@ See [setup](docs/setup.md) for the command line, Windows, Linux and NVIDIA GPU b
 
 **Claude (Anthropic)** reviewed the project, translated the documentation from Russian to English, built the web interface in `webui/`, added the English species names, fixed bugs in the Rust code and the interface and drafted this README and the files in `docs/`.
 
-**My own work:** I chose the species and photos and split them into training, validation and test sets. I have not trained the model myself yet; I will do that.
+**My own work:** I chose the species and photos and split them into training, validation and test sets. I also retrained the model on my own computer with the same data, settings and seed, and got weights identical to `models/first/`.
 
 ## Data, credits and licences
 
