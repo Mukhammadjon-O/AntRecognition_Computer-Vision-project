@@ -74,13 +74,6 @@ The page opens in your browser. Press **Set up** once to build the program and d
 
 See [setup](docs/setup.md) for the command line, Windows, Linux and NVIDIA GPU builds, and [training](docs/training.md) to reproduce the model or train your own.
 
-## AI assistance
-
-**GPT-6.2 Astra and GPT-6.3 Astra (OpenAI)** wrote the Rust code and trained the model in `models/first/`.
-
-**Claude (Anthropic)** reviewed the project, translated the documentation from Russian to English, built the web interface in `webui/`, added the English species names, fixed bugs in the Rust code and the interface and drafted this README and the files in `docs/`.
-
-**My own work:** I chose the species and photos and split them into training, validation and test sets. I also retrained the model on my own computer with the same data, settings and seed, and got weights identical to `models/first/`.
 
 ## Data, credits and licences
 
